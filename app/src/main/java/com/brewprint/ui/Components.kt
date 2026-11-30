@@ -78,6 +78,14 @@ import com.brewprint.data.Theme
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.ui.unit.Constraints
+import kotlinx.coroutines.launch
 
 /** The soft fill behind secondary buttons and icon actions; no outlines on buttons. */
 internal val ColorScheme.soft: Color get() = secondaryContainer
@@ -209,7 +217,18 @@ internal class Chrome {
 }
 internal val LocalChrome = staticCompositionLocalOf { Chrome() }
 
+/** Opens the Scale screen. Given on screens that show the scale pill in their header: every screen but Brew, a brew and the scale's own. */
+internal val LocalScalePill = compositionLocalOf<(() -> Unit)?> { null }
+
 private const val SCROLL_SLOP = 24f
+/** The header's own top padding, which the scale pill rises out of when the header slides away. */
+private val HEADER_TOP = 12.dp
+/** Where the scale pill's 36 dp face sits while the header is away: this far below the top. */
+private val PILL_FLOAT_TOP = 8.dp
+/** The pill's 48 dp touch area is taller than its 36 dp face by this much on each side. */
+private val PILL_INSET = 6.dp
+/** The header's own bottom padding. */
+private val HEADER_BOTTOM = 12.dp
 
 @Composable
 fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, pinHeader: Boolean = false, scrollKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -238,6 +257,8 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
     }
     val shown = headerShown || pinHeader || rememberTouchExploration()
     val offset by animateFloatAsState(if (shown) 0f else -headerHeight.toFloat(), tween(280), label = "header")
+    // How far the header has slid away, from 0 to 1. The scale pill moves to the corner by the same amount.
+    val away = { if (headerHeight > 0) (-offset / headerHeight).coerceIn(0f, 1f) else 0f }
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     val scrolledUnder by remember(scroll) { derivedStateOf { scroll.value > headerHeight } }
     var footerTop by remember { mutableFloatStateOf(0f) }
@@ -245,7 +266,7 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
         // The header is measured first and the content's top space reads its height in the same pass,
         // so a new page's first frame already starts below the header instead of jumping down a frame later.
         Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-            Row(
+            PageHeader(title, back, LocalScalePill.current, away, { offset },
                 Modifier.zIndex(1f).fillMaxWidth().layout { measurable, constraints ->
                     val header = measurable.measure(constraints)
                     headerHeight = header.height
@@ -253,13 +274,8 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
                 }.graphicsLayer { translationY = offset }
                     .paper { offset }
                     .then(if (scrolledUnder) Modifier.drawBehind { drawLine(outlineVariant, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx()) } else Modifier)
-                    .padding(start = if (back == null) 24.dp else 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                Text(title, style = if (back == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f).semantics { heading() })
-                actions()
-            }
+                    .padding(start = if (back == null) 24.dp else 8.dp, end = 16.dp, top = HEADER_TOP, bottom = HEADER_BOTTOM),
+                actions)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Spacer(Modifier.fillMaxWidth().layout { measurable, constraints ->
                     val space = measurable.measure(constraints.copy(minHeight = headerHeight, maxHeight = headerHeight))
@@ -276,6 +292,74 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
         if (footer != null && moreBelow) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (footer != null) Box(Modifier.fillMaxWidth().onSizeChanged { chrome.footerSpace = with(density) { it.height.toDp() } }.onPlaced { footerTop = it.positionInParent().y }.paper { footerTop }.padding(horizontal = 24.dp, vertical = 12.dp).animateContentSize(tween(300))) { footer() }
         else LaunchedEffect(Unit) { chrome.footerSpace = 0.dp }
+    }
+}
+
+/**
+ * A screen's header: Back, the title, the scale pill and the screen's actions. The title stays on the row while it fits
+ * there on one line; otherwise it takes its own line beneath, so the pill and the actions never squeeze it into a narrow
+ * column. When the row changes, the pill glides to its new place instead of jumping. While the header slides away
+ * ([away] from 0 to 1, [slide] its offset in pixels) the pill stays in view and moves to the top right corner with it.
+ */
+@Composable
+private fun PageHeader(title: String, back: (() -> Unit)?, openScale: (() -> Unit)?, away: () -> Float, slide: () -> Float, modifier: Modifier, actions: @Composable RowScope.() -> Unit) {
+    // The last way to open the scale, so the pill can fade out after its screen stops offering it.
+    val held = remember { arrayOfNulls<() -> Unit>(1) }
+    if (openScale != null) held[0] = openScale
+    val scope = rememberCoroutineScope()
+    // Where the pill's end and top are, heading for where the row places them.
+    val glide = remember { arrayOfNulls<Animatable<IntOffset, AnimationVector2D>>(1) }
+    val titleStyle = if (back == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+    val leadSlot: @Composable () -> Unit = { if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } }
+    val titleSlot: @Composable () -> Unit = { Text(title, style = titleStyle, modifier = Modifier.semantics { heading() }) }
+    val pillSlot: @Composable () -> Unit = {
+        AnimatedVisibility(openScale != null, enter = fadeIn(tween(250)) + expandHorizontally(tween(300), expandFrom = Alignment.End),
+            exit = fadeOut(tween(200)) + shrinkHorizontally(tween(300), shrinkTowards = Alignment.End)) { held[0]?.let { HeaderScalePill(it, away) } }
+    }
+    val actionSlot: @Composable () -> Unit = { Row(verticalAlignment = Alignment.CenterVertically, content = actions) }
+    androidx.compose.ui.layout.Layout(listOf(leadSlot, titleSlot, pillSlot, actionSlot), modifier) { (leads, titles, pills, rows), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val lead = leads.firstOrNull()?.measure(loose)
+        val pill = pills.firstOrNull()?.measure(loose)
+        val start = lead?.width ?: 0
+        val spacing = 8.dp.roundToPx()
+        // The actions give way to the pill, so a long text action with large text wraps instead of pushing the pill over Back.
+        val row = rows.first().measure(loose.copy(maxWidth = (width - start - (pill?.let { it.width + spacing } ?: 0)).coerceAtLeast(0)))
+        // The pill keeps the actions' own spacing from them, and from a title beside it.
+        val gap = if (pill != null && row.width > 0) spacing else 0
+        val room = (width - start - row.width - gap - (pill?.let { it.width + spacing } ?: 0)).coerceAtLeast(0)
+        val inline = titles.first().maxIntrinsicWidth(Constraints.Infinity) <= room
+        // Beneath the row, the title lines up with the content.
+        val indent = if (lead != null) 16.dp.roundToPx() else 0
+        val text = titles.first().measure(loose.copy(maxWidth = if (inline) room else (width - indent).coerceAtLeast(0)))
+        val line = maxOf(lead?.height ?: 0, row.height, pill?.height ?: 0, if (inline) text.height else 0)
+        if (pill == null) glide[0] = null
+        val direction = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 1 else -1
+        val height = if (inline) line else line + text.height
+        // The whole header, which slides away by its own height.
+        val slid = height + HEADER_TOP.roundToPx() + HEADER_BOTTOM.roundToPx()
+        layout(width, height) {
+            lead?.placeRelative(0, (line - lead.height) / 2)
+            text.placeRelative(if (inline) start else indent, if (inline) (line - text.height) / 2 else line)
+            row.placeRelative(width - row.width, (line - row.height) / 2)
+            if (pill != null) {
+                val target = IntOffset(width - row.width - gap, (line - pill.height) / 2)
+                val motion = glide[0] ?: Animatable(target, IntOffset.VectorConverter).also { glide[0] = it }
+                if (motion.targetValue != target) scope.launch { motion.animateTo(target, tween(300, easing = FastOutSlowInEasing)) }
+                val now = motion.value
+                pill.placeRelativeWithLayer(now.x - pill.width, now.y) {
+                    val progress = away()
+                    // The header's slide is undone, so the pill leaves its place only as fast as it moves to the corner.
+                    val rise = HEADER_TOP.toPx() + now.y - (PILL_FLOAT_TOP.toPx() - PILL_INSET.toPx())
+                    // It moves sideways only once the actions, sliding up with the header, have cleared its top, and is
+                    // back in its place before they return, so it never crosses them.
+                    val clear = if (row.width == 0) 0f else (((line + row.height) / 2 - now.y) / (slid - rise)).coerceIn(0f, .9f)
+                    translationX = direction * ((progress - clear) / (1f - clear)).coerceIn(0f, 1f) * (width - now.x)
+                    translationY = -slide() - progress * rise
+                }
+            }
+        }
     }
 }
 

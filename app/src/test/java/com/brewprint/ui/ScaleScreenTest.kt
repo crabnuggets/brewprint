@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import com.brewprint.data.*
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -177,5 +178,125 @@ class ScaleScreenTest {
         assert(reading.left > 0f && reading.right < screen.right && reading.width < screen.width * .9f) { "$reading in $screen" }
         compose.onNodeWithText("Tare").assertIsDisplayed()
         capture("scale-small-largest")
+    }
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
+
+    @Test fun `the scale pill shows the reading on other screens and opens the scale`() {
+        open()
+        // Brew has its scale card, so it has no pill.
+        compose.onAllNodesWithContentDescription("Scale, 18.4 grams").assertCountEquals(0)
+        tab("History").performClick()
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().assertHasClickAction()
+        capture("pill-history")
+        live = ScaleLive(connected = true, grams = 152.6, steady = true)
+        compose.onNodeWithContentDescription("Scale, 152.6 grams").performClick()
+        compose.onNodeWithContentDescription("On scale, 152.6 grams").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        tab("History").assertIsSelected()
+        compose.onNodeWithContentDescription("Scale, 152.6 grams").assertIsDisplayed()
+    }
+
+    @Test fun `closing the scale returns to the recipe it was opened from`() {
+        open()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Three pours").performClick()
+        // A short name stays on the row beside the pill.
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = compose.onNode(hasText("Three pours") and isHeading()).fetchSemanticsNode().boundsInRoot
+        assert(title.top < pill.bottom) { "$title below $pill" }
+        capture("pill-recipe")
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").performClick()
+        compose.onNodeWithText("Tare").performClick()
+        assertEquals(1, tares)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Edit recipe").assertIsDisplayed()
+        compose.onNode(hasText("Three pours") and isHeading()).assertIsDisplayed()
+    }
+
+    @Test fun `opening the scale from an editor lets go of the keyboard`() {
+        open()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Add recipe").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performClick().assertIsFocused()
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onAllNodes(isFocused()).assertCountEquals(0)
+    }
+
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    @Test fun `a text action at large text leaves the pill clear of Back`() {
+        RuntimeEnvironment.setFontScale(2f)
+        open()
+        compose.openLibrarySection("recipes")
+        val back = compose.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assert(pill.left >= back.right) { "$pill over $back" }
+        capture("pill-add-action-large-text")
+    }
+
+    @Test fun `the pill never crosses the header actions as the header slides away and back`() {
+        open()
+        repository.upsertRecipe(Recipe(name = "Ten pulses", dose = 15.0, pulses = List(10) { Pulse(water = 24.0, pourSeconds = 5, waitSeconds = if (it < 9) 10 else 0) })).getOrThrow()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Ten pulses").performScrollTo().performClick()
+        compose.waitForIdle()
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams")
+        val edit = compose.onNodeWithContentDescription("Edit recipe")
+        val start = pill.fetchSemanticsNode().boundsInRoot
+        val corner = compose.onRoot().fetchSemanticsNode().boundsInRoot.right - with(compose.density) { 16.dp.toPx() }
+        // A short swipe with the clock held, so every frame of the slide is checked, not only its end.
+        fun slide(gesture: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
+            compose.mainClock.autoAdvance = false
+            compose.onRoot().performTouchInput(gesture)
+            var between = 0
+            repeat(30) {
+                compose.mainClock.advanceTimeByFrame()
+                val now = pill.fetchSemanticsNode().boundsInRoot
+                val action = edit.fetchSemanticsNode().boundsInRoot
+                if (now.left > start.left + 1f && now.right < corner - 1f) between++
+                assert(!now.overlaps(action)) { "The pill at $now crosses Edit at $action" }
+            }
+            assert(between > 0) { "No frame caught the pill on its way" }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+        }
+        slide { swipeUp(startY = bottom * .8f, endY = bottom * .3f, durationMillis = 32L) }
+        assertEquals(corner, pill.fetchSemanticsNode().boundsInRoot.right, 1f)
+        slide { swipeDown(startY = bottom * .3f, endY = bottom * .5f, durationMillis = 32L) }
+        assertEquals(start, pill.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun `the pill says when the scale is off`() {
+        live = ScaleLive(connected = false)
+        open()
+        tab("Settings").performClick()
+        compose.onNodeWithContentDescription("Scale, off").assertIsDisplayed()
+        live = ScaleLive(connected = true, grams = null, silent = true)
+        compose.onNodeWithContentDescription("Scale, no reading").assertIsDisplayed()
+        capture("pill-no-reading")
+    }
+
+    @Test fun `without a paired scale no screen has the pill`() {
+        open(paired = false)
+        for (destination in listOf("History", "Library", "Settings")) {
+            tab(destination).performClick()
+            compose.onAllNodes(hasContentDescription("Scale,", substring = true)).assertCountEquals(0)
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    @Test fun `a long recipe name moves below the pill instead of squeezing beside it`() {
+        open()
+        val name = "Gesha washed, two pours"
+        repository.upsertRecipe(Recipe(name = name, dose = 15.0, pulses = listOf(Pulse(water = 225.0, pourSeconds = 40)))).getOrThrow()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText(name).performScrollTo().performClick()
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = compose.onNode(hasText(name) and isHeading()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        // Beneath the row, on one line at full width.
+        assert(title.top >= pill.bottom) { "$title beside $pill" }
+        assert(title.height < pill.height) { "$title wraps" }
+        capture("pill-long-name-360")
     }
 }
