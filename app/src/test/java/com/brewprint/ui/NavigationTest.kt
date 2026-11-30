@@ -79,22 +79,21 @@ class NavigationTest {
         compose.onNodeWithText("Filter").assertIsDisplayed()
     }
 
-    @Test fun `New brew and the navigation take no taps on their way out`() {
+    @Test fun `the navigation takes no taps on its way out`() {
         val repository = repository()
         repository.upsertBeans(Beans(name = "Ethiopia", roaster = "Sample")).getOrThrow()
         open(repository)
         compose.waitForIdle()
+        // Starting a brew hides the navigation; while it slides away it offers neither tabs nor a second brew.
         compose.mainClock.autoAdvance = false
-        compose.onNode(tab and hasText("History")).performClick()
+        compose.onNodeWithText("New brew").performClick()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        // New brew is still fading out with Brew; tapping it starts nothing.
-        compose.onNode(hasText("New brew") and hasClickAction()).performClick()
+        compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
         compose.mainClock.autoAdvance = true
+        back()
         compose.waitForIdle()
-        assertNull(repository.state.value.draft)
-        compose.onNode(tab and hasText("History")).assertIsSelected()
-        // Opening an item's form hides the navigation; while it slides away it offers no tabs.
+        // Opening an item's form hides it the same way.
         compose.openLibrarySection("beans")
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -105,43 +104,40 @@ class NavigationTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test fun `New brew keeps its label while it fades out with Brew`() {
+    @Test fun `New brew sits in the middle of the navigation on every destination, and becomes Resume brew while a brew is in progress`() {
         val repository = repository()
-        repository.upsertBeans(Beans(name = "Ethiopia", roaster = "Sample")).getOrThrow()
-        repository.upsertGrinder(Grinder(name = "Hand grinder", lastSetting = 24)).getOrThrow()
         open(repository)
-        compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
-        compose.onNodeWithText("New brew").performClick()
-        repeat(6) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.onNodeWithText("Resume brew").assertDoesNotExist()
+        val brewAction = compose.onNodeWithTag("brew-action")
+        brewAction.assertIsDisplayed().assertHasClickAction().assertTextEquals("New brew")
+        // It stays in the middle of the bar whichever destination is selected.
+        val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
+        Destinations.forEach { destination ->
+            compose.onNode(tab and hasText(destination)).performClick()
+            val action = brewAction.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals((bar.left + bar.right).value / 2, (action.left + action.right).value / 2, 1f)
         }
-        // Still fading out, it keeps its label.
-        compose.onNode(hasText("New brew") and hasClickAction()).assertExists()
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
-        // The draft's page is titled "New brew"; the floating action is gone.
-        compose.onNode(hasText("New brew") and hasClickAction()).assertDoesNotExist()
-        compose.onNodeWithTag("bottom-navigation").assertDoesNotExist()
-    }
-
-    @Test fun `New brew floats over Brew only, and becomes Resume brew while a brew is in progress`() {
-        val repository = repository()
-        open(repository)
-        compose.onNodeWithText("New brew").assertIsDisplayed().assertHasClickAction()
+        // Started from History, an untouched setup is discarded on Back, which returns to History.
         compose.onNode(tab and hasText("History")).performClick()
-        compose.onNodeWithText("New brew").assertDoesNotExist()
-        compose.onNode(tab and hasText("Brew")).performClick()
-        // A setup left with a choice made stays in progress.
+        brewAction.performClick()
+        compose.onNodeWithText("Add beans").assertExists()
+        back()
+        compose.waitForIdle()
+        compose.onNode(tab and hasText("History")).assertIsSelected()
+        brewAction.assertTextEquals("New brew")
+        // A setup left with a choice made stays in progress, and the action resumes it from any destination.
         val beans = Beans(name = "Kii", roaster = "Sample")
         compose.runOnIdle {
             repository.upsertBeans(beans).getOrThrow()
             repository.updateDraft(repository.startDraft().getOrThrow().copy(beans = beans)).getOrThrow()
         }
-        compose.onNodeWithText("Resume brew").assertIsDisplayed()
+        brewAction.assertTextEquals("Resume brew")
         compose.onNodeWithText("New brew").assertDoesNotExist()
-        // The card says what is in progress and resumes it too.
+        brewAction.performClick()
+        compose.onNodeWithText("Use this plan").assertExists()
+        back()
+        compose.waitForIdle()
+        compose.onNode(tab and hasText("Brew")).performClick()
+        // On Brew the card says what is in progress and resumes it too.
         compose.onNodeWithText("Brew in progress").assertIsDisplayed()
         compose.onNodeWithText("Kii").assertIsDisplayed()
         compose.onNodeWithText("Brew in progress").performClick()
@@ -222,5 +218,7 @@ class NavigationTest {
             val height = with(compose.density) { node.size.height.toDp() }
             assertTrue("tab is $width x $height", width >= 47.5.dp && height >= 47.5.dp)
         }
+        val action = compose.onNodeWithTag("brew-action").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(with(compose.density) { action.size.width.toDp() >= 47.5.dp && action.size.height.toDp() >= 47.5.dp })
     }
 }

@@ -34,7 +34,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.filled.Settings
@@ -61,6 +63,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.semantics
@@ -279,51 +282,78 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
 /** The bottom navigation's destinations, in order. */
 internal val Destinations = listOf("Brew", "History", "Library", "Settings")
 
-/** [syncFailed] marks Settings with a dot, since the sync status lives there. */
+/**
+ * [syncFailed] marks Settings with a dot, since the sync status lives there. "New brew", or "Resume brew" while
+ * [inProgress], sits in the middle, with Brew and History on one side and Library and Settings on the other.
+ */
 @Composable
-internal fun FloatingNavigation(selectedTab: String, shown: Boolean, modifier: Modifier = Modifier, syncFailed: Boolean = false, onSelect: (String) -> Unit) {
+internal fun FloatingNavigation(selectedTab: String, shown: Boolean, modifier: Modifier = Modifier, syncFailed: Boolean = false, inProgress: Boolean = false, onBrew: () -> Unit = {}, onSelect: (String) -> Unit) {
     AnimatedVisibility(shown, modifier, enter = slideInVertically(tween(300)) { it } + fadeIn(tween(300)), exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))) {
+        val leaving = transition.targetState == EnterExitState.PostExit
+        // On its way out the action keeps its icon, so starting a brew doesn't turn it into Resume as it slides away.
+        val held = remember { booleanArrayOf(inProgress) }
+        if (!leaving) held[0] = inProgress
         Surface(
             // On its way out it takes no taps, so a tab can't change the screen that is replacing it.
-            modifier = Modifier.inert(transition.targetState == EnterExitState.PostExit).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("bottom-navigation"),
+            modifier = Modifier.inert(leaving).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("bottom-navigation"),
             shape = RoundedCornerShape(LocalLook.current.navRadius),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 6.dp,
         ) {
-            Row(Modifier.fillMaxWidth().height(60.dp).selectableGroup().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Destinations.forEach { destination ->
-                    val selected = destination == selectedTab
-                    val alert = syncFailed && destination == "Settings"
-                    // The selected destination shows its name beside its icon; the others keep their names for screen readers.
-                    // The selected pill takes only the room it needs, and gives way before the other tabs drop under 48 dp.
-                    Row(
-                        (if (selected) Modifier.weight(1f, fill = false) else Modifier)
-                            .clip(RoundedCornerShape(LocalLook.current.pillRadius))
-                            .background(if (selected) MaterialTheme.colorScheme.soft else Color.Transparent)
-                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(destination) })
-                            .semantics { if (!selected) text = AnnotatedString(destination); if (alert) stateDescription = "Sync failed" }
-                            .heightIn(min = 48.dp).widthIn(min = 48.dp)
-                            .animateContentSize(tween(280))
-                            .padding(start = if (selected) 12.dp else 0.dp, end = if (selected) 14.dp else 0.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box {
-                            Icon(when (destination) {
-                                "Brew" -> if (selected) Icons.Filled.Coffee else Icons.Outlined.Coffee
-                                "History" -> if (selected) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.AutoMirrored.Outlined.FormatListBulleted
-                                "Library" -> if (selected) Icons.AutoMirrored.Filled.LibraryBooks else Icons.AutoMirrored.Outlined.LibraryBooks
-                                else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
-                            }, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                            // Monochrome like the rest of the bar: a dark dot ringed in the color behind it, never red.
-                            if (alert) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(10.dp)
-                                .background(if (selected) MaterialTheme.colorScheme.soft else MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape).padding(2.dp)
-                                .background(MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape).testTag("sync-failed-dot"))
-                        }
-                        if (selected) Text(destination, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().height(60.dp).selectableGroup().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Each side takes half of what the action leaves, so the action stays in the middle whichever tab is selected.
+                val side: @Composable RowScope.(List<String>) -> Unit = { destinations ->
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        destinations.forEach { NavTab(it, it == selectedTab, syncFailed && it == "Settings") { onSelect(it) } }
                     }
                 }
+                side(Destinations.take(2))
+                BrewAction(held[0], onBrew)
+                side(Destinations.drop(2))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTab(destination: String, selected: Boolean, alert: Boolean, onClick: () -> Unit) {
+    // Every destination shows only its icon, so the bar fits beside the brew action; the selected one sits in a soft pill
+    // with a filled icon, and screen readers hear each name.
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(LocalLook.current.pillRadius))
+            .background(if (selected) MaterialTheme.colorScheme.soft else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { text = AnnotatedString(destination); if (alert) stateDescription = "Sync failed" }
+            .size(width = if (selected) 56.dp else 48.dp, height = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box {
+            Icon(when (destination) {
+                "Brew" -> if (selected) Icons.Filled.Coffee else Icons.Outlined.Coffee
+                "History" -> if (selected) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.AutoMirrored.Outlined.FormatListBulleted
+                "Library" -> if (selected) Icons.AutoMirrored.Filled.LibraryBooks else Icons.AutoMirrored.Outlined.LibraryBooks
+                else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+            }, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            // Monochrome like the rest of the bar: a dark dot ringed in the color behind it, never red.
+            if (alert) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(10.dp)
+                .background(if (selected) MaterialTheme.colorScheme.soft else MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape).padding(2.dp)
+                .background(MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape).testTag("sync-failed-dot"))
+        }
+    }
+}
+
+/** "New brew", or "Resume brew" while a brew is in progress: a filled icon button, named for screen readers. */
+@Composable
+private fun BrewAction(inProgress: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val name = if (inProgress) "Resume brew" else "New brew"
+    Surface(onClick, Modifier.padding(horizontal = 4.dp).size(width = 56.dp, height = 48.dp).pressScale(source).semantics { role = Role.Button; text = AnnotatedString(name) }.testTag("brew-action"),
+        shape = RoundedCornerShape(LocalLook.current.pillRadius), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, interactionSource = source) {
+        Box(contentAlignment = Alignment.Center) {
+            AnimatedContent(inProgress, label = "brew-action", transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(120)) }) { resume ->
+                Icon(if (resume) Icons.Outlined.PlayArrow else Icons.Outlined.Add, null, Modifier.size(26.dp))
             }
         }
     }
