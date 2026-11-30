@@ -250,30 +250,16 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
            }
           }
             val navShown = navVisible && (chrome.navShown || rememberTouchExploration())
-            // "New brew", or "Resume brew" while one is in progress, floats over Brew above the navigation,
-            // and drops to the corner while the navigation is hidden. Screen readers reach it after the screen's content.
-            val onBrew = route == null && tab == "Brew"
-            val fabTarget = if (navShown) 86.dp else 16.dp
-            // It fades out with Brew rather than vanishing as another screen opens, keeping its label and place,
-            // and takes no taps on its way out.
-            AnimatedVisibility(onBrew, Modifier.align(Alignment.BottomEnd).semantics { traversalIndex = 1f },
-                enter = fadeIn(tween(200, delayMillis = 60)) + scaleIn(tween(200, delayMillis = 60), initialScale = 0.92f),
-                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.92f)) {
-                val leaving = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
-                val held = remember { arrayOf<Any>(fabTarget, state.draft != null) }
-                if (!leaving) { held[0] = fabTarget; held[1] = state.draft != null }
-                val fabBottom by androidx.compose.animation.core.animateDpAsState(held[0] as androidx.compose.ui.unit.Dp, tween(280), label = "fab")
-                BrewAction(held[1] as Boolean, Modifier.padding(end = 16.dp, bottom = fabBottom)) { if (!leaving) { if (state.draft != null) resumeDraft() else startBrew() } }
-            }
             // Always composed, so leaving a destination slides it away instead of removing it.
-            FloatingNavigation(tab, navShown, Modifier.align(Alignment.BottomCenter).semantics { traversalIndex = 2f }, syncFailed = cloud.failed) {
+            // "New brew", or "Resume brew" while one is in progress, sits in its middle on every destination.
+            FloatingNavigation(tab, navShown, Modifier.align(Alignment.BottomCenter).semantics { traversalIndex = 2f }, syncFailed = cloud.failed,
+                inProgress = state.draft != null, onBrew = { if (state.draft != null) resumeDraft() else startBrew() }) {
                 // Tapping Library again returns to its hub.
                 if (it == "Library" && tab == "Library") libraryNav.reset()
                 tab = it
             }
-            // The Undo bar moves with the navigation instead of jumping, and sits above the floating action on Brew.
+            // The Undo bar moves with the navigation instead of jumping.
             val lift by androidx.compose.animation.core.animateDpAsState(when {
-                onBrew -> fabTarget + 64.dp
                 navShown -> 78.dp
                 route != null -> chrome.footerSpace + 8.dp
                 else -> 8.dp
@@ -357,22 +343,6 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
         }
         // Room for the floating action, so it never covers the last card's buttons.
         Spacer(Modifier.height(72.dp))
-    }
-}
-
-/** Brew's floating action: "New brew", or "Resume brew" while a brew is in progress. */
-@Composable
-private fun BrewAction(inProgress: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    ExtendedFloatingActionButton(onClick, modifier.heightIn(min = 56.dp).pressScale(source), shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, interactionSource = source) {
-        AnimatedContent(inProgress, label = "brew-action", transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(120)) }) { resume ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (resume) Icons.Outlined.PlayArrow else Icons.Outlined.Add, null, Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(if (resume) "Resume brew" else "New brew", style = MaterialTheme.typography.labelLarge)
-            }
-        }
     }
 }
 

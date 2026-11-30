@@ -67,7 +67,7 @@ class TastingNotesJourneyTest {
     /** Opens the taste exploration with a mix of chosen and empty groups, as the design boards show it. */
     private fun explore(repository: BrewRepository) {
         repository.saveNoteEdit(brew.id, saved.copy(flavorTags = listOf("Fruity", "Floral"), sweetness = "High", acidity = "Medium", body = "Light", mouthfeelTags = listOf("Silky"))).getOrThrow()
-        // At large text the floating "New brew" covers the card's action, so it is pressed as TalkBack would.
+        // At large text the navigation covers the card's action, so it is pressed as TalkBack would.
         compose.onNodeWithText("Resume tasting notes").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         tap("Explore the taste")
         compose.onNodeWithText("Flavor").performScrollTo()
