@@ -60,6 +60,9 @@ class JournalDraftJourneyTest {
         BrewprintTheme(Appearance.LIGHT) { BrewprintApp(state, repository) }
     }
 
+    // Brew shows the older brew's card first, then the most recent brew's card, each with its own review.
+    private fun reviewRecent() = compose.onAllNodesWithContentDescription("Review tasting notes from Claude")[1].performScrollTo().performClick()
+
     private fun back() {
         compose.waitForIdle()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -71,9 +74,11 @@ class JournalDraftJourneyTest {
         show(repository)
         // Unsaved edits on a brew with Claude's notes waiting don't get a second way in.
         compose.onNodeWithText("Resume tasting notes · Gesha Village").assertDoesNotExist()
-        // The most recent brew's card offers the review; an older brew gets a card of its own.
-        compose.onNode(hasText("Review tasting notes from Claude") and hasText("Gesha Village", substring = true)).assertIsDisplayed()
-        compose.onNode(hasText("Review tasting notes from Claude") and hasClickAction() and !hasText("Gesha Village", substring = true)).performScrollTo().performClick()
+        // The most recent brew's card shows Claude's notes with their review inside; an older brew gets a card of its own.
+        compose.onNode(hasText("Tasting notes from Claude") and hasText("Gesha Village", substring = true)).assertIsDisplayed()
+        compose.onNodeWithText("Bright but a little thin").assertIsDisplayed()
+        compose.onNodeWithText("Light body · Fruity").assertIsDisplayed()
+        reviewRecent()
 
         compose.onNodeWithText("Review tasting notes").assertIsDisplayed()
         compose.onNodeWithText("Claude filled these in from your conversation. Check them, change anything, then save.").assertIsDisplayed()
@@ -95,20 +100,27 @@ class JournalDraftJourneyTest {
         val repository = repository()
         show(repository)
         compose.onNode(hasText("History") and isSelectable()).performClick()
+        // History marks both brews with Claude's notes waiting, in place of their notes.
+        compose.onAllNodesWithText("Notes from Claude to review").assertCountEquals(2)
+        compose.onNodeWithText("Floral").assertDoesNotExist()
         compose.onNodeWithText("Gesha Village").performClick()
-        compose.onNodeWithText("Review tasting notes from Claude").performClick()
+        // The record shows Claude's notes, not the brew's own, with their review inside the box.
+        compose.onNodeWithText("Floral").assertIsDisplayed()
+        compose.onNodeWithText("Full body").assertIsDisplayed()
+        compose.onNodeWithText("Edit tasting notes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Review tasting notes from Claude").performClick()
         compose.onNodeWithText("Review tasting notes").assertIsDisplayed()
         // Back without changes leaves the draft waiting.
         back()
         compose.onNodeWithText("Discard changes?").assertDoesNotExist()
         compose.onNodeWithText("Brew record").assertIsDisplayed()
 
-        compose.onNodeWithText("Review tasting notes from Claude").performClick()
+        compose.onNodeWithContentDescription("Review tasting notes from Claude").performClick()
         // Back after a change asks first, and still leaves the draft waiting.
         compose.onNode(hasText("Reminder") and hasSetTextAction()).performScrollTo().performTextInput("Coarser")
         back()
         compose.onNodeWithText("Discard").performClick()
-        compose.onNodeWithText("Review tasting notes from Claude").performClick()
+        compose.onNodeWithContentDescription("Review tasting notes from Claude").performClick()
         compose.onNodeWithText("Coarser").assertDoesNotExist()
 
         compose.onNodeWithContentDescription("Discard draft").performClick()
@@ -128,7 +140,7 @@ class JournalDraftJourneyTest {
     @Test fun `a correction from Claude replaces an untouched review, and a draft resolved elsewhere closes it`() {
         val repository = repository()
         show(repository)
-        compose.onNode(hasText("Review tasting notes from Claude") and hasClickAction() and !hasText("Gesha Village", substring = true)).performScrollTo().performClick()
+        reviewRecent()
         compose.onNodeWithText("Bright but a little thin").assertExists()
 
         val corrected = claude.copy(impression = "Bright and juicy")

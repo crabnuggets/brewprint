@@ -211,7 +211,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                 "draft" -> state.draft?.let { draft -> DraftFlow(draft, state, repository, onError, { route = draftReturn }, { openRecord(it) }, pairScale, useScale, draftFresh) }
                     // Only the screen being opened may close itself; the one animating out after a save has no draft by design.
                     ?: if (route == "draft") LaunchedEffect(Unit) { route = null } else Unit
-                "record" -> state.brews.find { it.id == recordId }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.any { it.brewId == brew.id }, { route = null }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) }) }
+                "record" -> state.brews.find { it.id == recordId }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = null }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) }) }
                 "notes" -> state.brews.find { it.id == recordId }?.let { brew -> NotesScreen(brew, state.noteEdits.find { it.brewId == brew.id }?.journal, state.journalDrafts.find { it.brewId == brew.id }?.journal, repository, onError) { route = notesReturn } }
                 "edit" -> state.brews.find { it.id == recordId }?.let { brew -> EditRecord(brew, state, repository, onError) { route = "record" } }
                 "scale" -> state.scale?.let { paired ->
@@ -227,7 +227,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                         onBrewWith = { beansId, recipeId ->
                             repository.startDraftWith(beansId, recipeId).onSuccess { draftReturn = null; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
                         }, onResumeBrew = { resumeDraft() })
-                    "History" -> HistoryScreen(shown.brews, state.draft == null, { openRecord(it) }, { repeat(it) }, { delete(it) })
+                    "History" -> HistoryScreen(shown.brews, state.journalDrafts.map { it.brewId }.toSet(), state.draft == null,{ openRecord(it) }, { repeat(it) }, { delete(it) })
                     "Settings" -> SettingsScreen(state.appearance, state.timerSettings, { repository.setAppearance(it).onFailure { failure -> onError(failure.message ?: "Couldn't save appearance.") } }, { repository.setTimerSettings(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } }, account = { AccountSettings(state.draftNotifications, onDraftNotifications = draftNotificationsSwitch(repository, onError), onError = onError) },
                         experiments = state.experiments, onExperiments = { repository.setExperiments(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } },
                         about = { AboutSettings(repository, onError) }) {
@@ -281,7 +281,7 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
         val drafts = state.libraryDrafts
         val recent = state.brews.maxByOrNull { it.startedAt }
         // Claude's notes for the most recent brew are reviewed from its card; older brews get a card each.
-        val olderNotes = state.journalDrafts.mapNotNull { draft -> state.brews.find { it.id == draft.brewId && it.id != recent?.id } }
+        val olderNotes = state.journalDrafts.mapNotNull { draft -> state.brews.find { it.id == draft.brewId && it.id != recent?.id }?.let { it to draft.journal } }
         // Until answered, the first draft card offers notifications, while signed in with them off.
         var offered = state.sync.userId == null || state.draftNotifications || state.draftNotificationOfferDismissed
         val offer: @Composable () -> Unit = { DraftNotificationOffer({ onNotify(true) }, onNotNow) }
@@ -293,8 +293,10 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
             extra = nextOffer(),
             onClick = onDrafts,
         )
-        olderNotes.forEach { brew ->
-            HomeBanner(Icons.Outlined.EditNote, "Review tasting notes from Claude", "${brew.beans.name} · ${dateTime(brew.startedAt)}", extra = nextOffer()) { onNotes(brew.id) }
+        olderNotes.forEach { (brew, journal) ->
+            // The offer would put a second filled button inside Claude's box, so it stands alone above it.
+            nextOffer()?.let { offer -> Panel { offer() } }
+            ClaudeNotesCard(brew, journal) { onNotes(brew.id) }
         }
         // A paired scale can weigh without a brew: its line shows the reading and opens the Scale screen.
         state.scale?.let { ScaleHomeCard(it, LocalScale.current.live, onScale) }
@@ -320,17 +322,24 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
                     roastLine(recent.roastDate)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 }
                 SetupStrip(stripCells(recent.recipe, recent.setting), weights = listOf(1.35f, .9f, .8f, 1f))
-                val journal = recent.journal
-                if (journal.impression.isNotBlank()) Text(journal.impression, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LocalLook.current.hand(MaterialTheme.typography.bodyLarge))
-                if (journal.nextTime.isNotBlank()) NextTimeLine(journal.nextTime, maxLines = 2)
-                val notes = notesAction(recent, state.noteEdits.any { it.brewId == recent.id }, state.journalDrafts.any { it.brewId == recent.id })
-                // Side by side where they fit; stacked on a narrow screen or with large text.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    val repeat: @Composable (Modifier) -> Unit = { modifier -> SoftButton(onClick = { onRepeat(recent.id) }, modifier = modifier.heightIn(min = 56.dp).fillMaxHeight(), enabled = state.draft == null, contentPadding = padding) { Icon(Icons.Outlined.Repeat, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Repeat") } }
-                    val edit: @Composable (Modifier) -> Unit = { modifier -> SoftButton(onClick = { onNotes(recent.id) }, modifier = modifier.heightIn(min = 56.dp).fillMaxHeight(), contentPadding = padding) { Text(notes, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
-                    if (maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(Modifier); edit(Modifier.weight(1f)) }
-                    else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { repeat(Modifier.fillMaxWidth()); edit(Modifier.fillMaxWidth()) }
+                // Claude's notes take the place of the brew's own until saved or discarded, with their review inside the box.
+                val claudeNotes = state.journalDrafts.find { it.brewId == recent.id }?.journal
+                if (claudeNotes != null) {
+                    ClaudeNotesBox(claudeNotes, onReview = { onNotes(recent.id) })
+                    SoftButton(onClick = { onRepeat(recent.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = state.draft == null) { Icon(Icons.Outlined.Repeat, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Repeat") }
+                } else {
+                    val journal = recent.journal
+                    if (journal.impression.isNotBlank()) Text(journal.impression, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LocalLook.current.hand(MaterialTheme.typography.bodyLarge))
+                    if (journal.nextTime.isNotBlank()) NextTimeLine(journal.nextTime, maxLines = 2)
+                    val notes = notesAction(recent, state.noteEdits.any { it.brewId == recent.id })
+                    // Side by side where they fit; stacked on a narrow screen or with large text.
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        val repeat: @Composable (Modifier) -> Unit = { modifier -> SoftButton(onClick = { onRepeat(recent.id) }, modifier = modifier.heightIn(min = 56.dp).fillMaxHeight(), enabled = state.draft == null, contentPadding = padding) { Icon(Icons.Outlined.Repeat, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Repeat") } }
+                        val edit: @Composable (Modifier) -> Unit = { modifier -> SoftButton(onClick = { onNotes(recent.id) }, modifier = modifier.heightIn(min = 56.dp).fillMaxHeight(), contentPadding = padding) { Text(notes, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+                        if (maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(Modifier); edit(Modifier.weight(1f)) }
+                        else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { repeat(Modifier.fillMaxWidth()); edit(Modifier.fillMaxWidth()) }
+                    }
                 }
             } }
         }
@@ -394,6 +403,27 @@ private fun HomeBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
     }
 }
 
+/** An older brew's card on Brew while Claude's notes for it wait: the whole card is Claude's box, with its review inside. */
+@Composable
+private fun ClaudeNotesCard(brew: BrewRecord, journal: Journal, onReview: () -> Unit) {
+    val claude = claudeColors()
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().claudeBox(20.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(40.dp).background(claude.mark, CircleShape).padding(10.dp), tint = claude.onMark)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Tasting notes from Claude", Modifier.semantics { heading() }, color = claude.ink, style = MaterialTheme.typography.titleMedium)
+                Text("${brew.beans.name} · ${dateTime(brew.startedAt)}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (journal.impression.isNotBlank()) {
+            HorizontalDivider(color = claude.line.copy(alpha = .35f))
+            Text(journal.impression, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+        }
+        ReviewNotesButton(onReview)
+    }
+}
+
 /** Offered once, under the first draft card on Brew. Either answer hides it for good. */
 @Composable
 private fun DraftNotificationOffer(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
@@ -418,7 +448,7 @@ internal fun draftNotificationsSwitch(repository: BrewRepository, onError: (Stri
 }
 
 @Composable
-private fun HistoryScreen(brews: List<BrewRecord>, canRepeat: Boolean, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onDelete: (String) -> Unit) {
+private fun HistoryScreen(brews: List<BrewRecord>, claudeNotes: Set<String>, canRepeat: Boolean,onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onDelete: (String) -> Unit) {
     Page("History") {
         if (brews.isEmpty()) Column(Modifier.fillMaxWidth().padding(top = 52.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.Outlined.History, null, Modifier.size(64.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -430,7 +460,7 @@ private fun HistoryScreen(brews: List<BrewRecord>, canRepeat: Boolean, onRecord:
                 Column(Modifier.animateContentSize(tween(300))) {
                     records.forEachIndexed { index, brew ->
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        key(brew.id) { HistoryRow(brew, canRepeat, { onRecord(brew.id) }, { onRepeat(brew.id) }, { onDelete(brew.id) }) }
+                        key(brew.id) { HistoryRow(brew, brew.id in claudeNotes, canRepeat, { onRecord(brew.id) }, { onRepeat(brew.id) }, { onDelete(brew.id) }) }
                     }
                 }
             }
@@ -454,7 +484,7 @@ internal fun android.view.View.thresholdHaptic(armed: Boolean) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HistoryRow(brew: BrewRecord, canRepeat: Boolean, onOpen: () -> Unit, onRepeat: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryRow(brew: BrewRecord, claudeNotes: Boolean, canRepeat: Boolean,onOpen: () -> Unit, onRepeat: () -> Unit, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = androidx.compose.ui.platform.LocalView.current
     // Repeat lets the row spring back; that return is not the user pulling back, so it has no haptic.
@@ -514,7 +544,8 @@ private fun HistoryRow(brew: BrewRecord, canRepeat: Boolean, onOpen: () -> Unit,
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(brew.beans.name, style = MaterialTheme.typography.titleMedium)
                 Text("${brew.recipe.name} · ${brew.setting} ticks", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                Text(brew.journal.impression.ifBlank { if (brew.journal.isEmpty) "Add tasting notes" else "View tasting notes" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = if (brew.journal.impression.isBlank()) MaterialTheme.typography.bodyMedium else LocalLook.current.hand(MaterialTheme.typography.bodyMedium), color = if (brew.journal.impression.isBlank()) colors.onSurfaceVariant else colors.onSurface)
+                if (claudeNotes) ClaudeNotesTag()
+                else Text(brew.journal.impression.ifBlank { if (brew.journal.isEmpty) "Add tasting notes" else "View tasting notes" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = if (brew.journal.impression.isBlank()) MaterialTheme.typography.bodyMedium else LocalLook.current.hand(MaterialTheme.typography.bodyMedium), color = if (brew.journal.impression.isBlank()) colors.onSurfaceVariant else colors.onSurface)
             }
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp).align(Alignment.CenterVertically), tint = colors.onSurfaceVariant)
         }
@@ -941,16 +972,15 @@ private fun recordCells(brew: BrewRecord): List<Cell> {
     ) + recipeDetailCells(recipe)
 }
 
-/** The action that opens a brew's tasting notes: Claude's to review first, then unsaved edits, then the notes. */
-private fun notesAction(brew: BrewRecord, hasNoteEdit: Boolean, hasClaudeNotes: Boolean) = when {
-    hasClaudeNotes -> "Review tasting notes from Claude"
+/** The action that opens a brew's tasting notes: unsaved edits, then the notes. Claude's notes have [ReviewNotesButton]. */
+private fun notesAction(brew: BrewRecord, hasNoteEdit: Boolean) = when {
     hasNoteEdit -> "Resume tasting notes"
     brew.journal.isEmpty -> "Add tasting notes"
     else -> "Edit tasting notes"
 }
 
 @Composable
-private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, hasClaudeNotes: Boolean, onClose: () -> Unit, onRepeat: () -> Unit, onNotes: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Journal?, onClose: () -> Unit, onRepeat: () -> Unit, onNotes: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     BackHandler(LocalScreenActive.current) { onClose() }
     Page("Brew record", onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -958,8 +988,12 @@ private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, hasClaudeNotes:
             Text(listOfNotNull(dateTime(brew.startedAt), offRoast(brew.roastDate, brew.startedAt)).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         // The tasting journal comes first, "Next time" included, in every theme.
-        if (!brew.journal.isEmpty) Taped { Panel { JournalSummary(brew.journal) } }
-        PrimaryAction(notesAction(brew, hasNoteEdit, hasClaudeNotes), icon = Icons.Outlined.EditNote, onClick = onNotes)
+        // Claude's notes take the place of the brew's own until saved or discarded; they start from them.
+        if (claudeNotes != null) ClaudeNotesBox(claudeNotes, onReview = onNotes, full = true)
+        else {
+            if (!brew.journal.isEmpty) Taped { Panel { JournalSummary(brew.journal) } }
+            PrimaryAction(notesAction(brew, hasNoteEdit), icon = Icons.Outlined.EditNote, onClick = onNotes)
+        }
         SecondaryAction("Repeat", icon = Icons.Outlined.Repeat, onClick = onRepeat)
         SectionTitle("Preparation")
         SetupBlock(recordCells(brew))
@@ -1017,7 +1051,10 @@ private fun NotesScreen(brew: BrewRecord, pending: Journal?, claude: Journal?, r
         }
     }) {
         Text(brew.beans.name, style = MaterialTheme.typography.titleMedium)
-        if (reviewing) Text("Claude filled these in from your conversation. Check them, change anything, then save.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (reviewing) Column(Modifier.fillMaxWidth().claudeBox().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ClaudeNotesHeading(unsaved = false)
+            Text("Claude filled these in from your conversation. Check them, change anything, then save.", style = MaterialTheme.typography.bodyMedium)
+        }
         // A review shows every guided field Claude filled in, not only the written impression.
         JournalEditor(journal, brew.beans.expectedNotes, exploring = reviewing && journal.copy(impression = "", nextTime = "", asItCools = "") != Journal()) { updated ->
             encoded = Json.encodeToString(updated)

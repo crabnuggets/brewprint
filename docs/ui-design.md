@@ -21,10 +21,18 @@ Use the vocabulary in [the glossary](../GLOSSARY.md) and the journeys in [the UX
 - Use the understated typography of option A from the generated comparison.
 - Reduce unnecessary subtext. Every line should help the user understand information or take an action.
 - Stay monochrome, and separate levels by contrast and weight rather than color. Section titles are darker and heavier than body text; secondary labels are lighter. A title, a label, and an action should never share one tone.
-- The one accent is red, kept for actions that delete or discard: "Discard brew", "Delete brew", "Delete beans", and a History or beans row swiped past its delete threshold. A destructive button has a soft red fill with darker red text; a swiped row turns solid red. Archiving stays neutral, since brew records keep the archived item's details. The one exception is amber, used only for a beans row swiped past its archive or unarchive threshold.
+- The one accent is red, kept for actions that delete or discard: "Discard brew", "Delete brew", "Delete beans", and a History or beans row swiped past its delete threshold. A destructive button has a soft red fill with darker red text; a swiped row turns solid red. Archiving stays neutral, since brew records keep the archived item's details. The one exception is amber, used only for a beans row swiped past its archive or unarchive threshold. Claude's clay marks only Claude's tasting notes waiting to be saved; see [Drafts from Claude](#drafts-from-claude).
 - Header actions on a screen are 40 dp round icon buttons with no text, beside the title on the right: a red trash icon for "Discard brew" on setup and Finish brew, "Discard changes" on saved tasting notes with unsaved edits, and on a Library item a pencil for "Edit" with a ⋮ "More actions" menu for duplicating, archiving or unarchiving and, for beans, deleting. Each keeps its name for screen readers and as a long-press tooltip.
 - Do not outline buttons. A primary action is filled near-black (near-white in dark appearance). A secondary action has a soft gray fill. Text-only actions also get a soft fill so they read as buttons, not prose. Buttons are softly rounded rectangles (16 dp), not pills, and shrink slightly while pressed. Use an icon on an action only where it adds meaning, such as Pause, skip, and Save.
 - Show an inline "Change …" action as a 40 dp round icon button with a soft fill, beside the value it changes: a pencil for a value edited in place (date, total brew time), and a sliders icon for "Change setup", which leaves the screen. Each keeps its name for screen readers and as a long-press tooltip, and has a 48 dp touch target. Full-width actions such as "Repeat" and "Edit brew" keep their text labels.
+
+## Drafts from Claude
+
+Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill (#FBF1EC; #2A1E19 in dark appearance), a 1.5 dp dashed clay line, and a clay spark and heading, "Tasting notes from Claude" (#9A4428, 5.9:1 on the fill; #E8957A, 6.9:1, in dark appearance). The dashed line means "not saved yet". The owner accepted this on 2026-11-30 ([boards](design/mockups/README.md#tasting-notes-from-claude)).
+
+- Clay is for Claude's unsaved tasting notes only. It never fills a button, so it stays apart from the red of deleting and discarding.
+- "Review notes" always carries the spark, and always sits inside the box with the draft it opens. It is the usual filled primary button.
+- The Blueprint theme draws the same box in graphite, since its red pencil already means "act on this" or "Next time".
 
 ## Choices
 
