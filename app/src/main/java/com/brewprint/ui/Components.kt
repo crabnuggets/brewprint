@@ -63,6 +63,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.semantics
@@ -348,7 +349,7 @@ private fun NavTab(destination: String, selected: Boolean, alert: Boolean, onCli
 private fun BrewAction(inProgress: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val name = if (inProgress) "Resume brew" else "New brew"
-    Surface(onClick, Modifier.padding(horizontal = 4.dp).size(width = 56.dp, height = 48.dp).pressScale(source).semantics { text = AnnotatedString(name) }.testTag("brew-action"),
+    Surface(onClick, Modifier.padding(horizontal = 4.dp).size(width = 56.dp, height = 48.dp).pressScale(source).semantics { role = Role.Button; text = AnnotatedString(name) }.testTag("brew-action"),
         shape = RoundedCornerShape(LocalLook.current.pillRadius), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, interactionSource = source) {
         Box(contentAlignment = Alignment.Center) {
             AnimatedContent(inProgress, label = "brew-action", transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(120)) }) { resume ->

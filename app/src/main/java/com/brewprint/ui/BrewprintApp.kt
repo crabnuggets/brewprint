@@ -42,8 +42,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -275,7 +273,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
 
 /**
  * Brew: what is happening now, then the most recent brew. "New brew", or "Resume brew" while one is in progress,
- * is the floating action over this screen. Every theme shows the same things in the same order.
+ * sits in the middle of the navigation. Every theme shows the same things in the same order.
  */
 @Composable
 private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onNotes: (String) -> Unit, onDrafts: () -> Unit, onScale: () -> Unit, onNotify: (Boolean) -> Unit = {}, onNotNow: () -> Unit = {}) {
@@ -341,12 +339,10 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
         state.noteEdits.filter { edit -> edit.brewId != recent?.id && state.journalDrafts.none { it.brewId == edit.brewId } }.forEach { edit ->
             state.brews.find { it.id == edit.brewId }?.let { brew -> SoftButton(onClick = { onNotes(brew.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Resume tasting notes · ${brew.beans.name}") } }
         }
-        // Room for the floating action, so it never covers the last card's buttons.
-        Spacer(Modifier.height(72.dp))
     }
 }
 
-/** A brew in progress, timed or not. Tapping it resumes the brew, as the floating action does. */
+/** A brew in progress, timed or not. Tapping it resumes the brew, as the navigation's brew action does. */
 @Composable
 private fun InProgressCard(draft: BrewDraft, onResume: () -> Unit) {
     val recipe = draft.recipe
