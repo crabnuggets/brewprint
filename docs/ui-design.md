@@ -28,7 +28,7 @@ Use the vocabulary in [the glossary](../GLOSSARY.md) and the journeys in [the UX
 
 ## Drafts from Claude
 
-Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill (#FBF1EC; #2A1E19 in dark appearance), a 1.5 dp dashed clay line, and a clay spark and heading, "Tasting notes from Claude" (#9A4428, 5.9:1 on the fill; #E8957A, 6.9:1, in dark appearance). The dashed line means "not saved yet". The owner accepted this on 2026-11-30 ([boards](design/mockups/README.md#tasting-notes-from-claude)).
+Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill (#FBF1EC; #2A1E19 in dark appearance), a 1.5 dp dashed clay line, and a clay spark and heading, "Tasting notes from Claude" (#9A4428, 5.9:1 on the fill; #E8957A, 6.9:1, in dark appearance). The dashed line means "not saved yet"; the stack of several brews' notes draws solid cards instead (see [Lists and gestures](#lists-and-gestures)). The owner accepted this on 2026-11-30 ([boards](design/mockups/README.md#tasting-notes-from-claude)).
 
 - Clay is for Claude's unsaved tasting notes only. It never fills a button, so it stays apart from the red of deleting and discarding.
 - "Review notes" always carries the spark, and always sits inside the box with the draft it opens. It is the usual filled primary button.
@@ -64,6 +64,10 @@ A header's title stays on the row while it fits there on one line. When the pill
 ## Lists and gestures
 
 Swiping a History row left deletes that brew, with "Undo" for 5 seconds. Swiping it right repeats it. The same actions stay on the brew record, and screen readers offer them as actions on the row, so swiping is never required. In the Library, beans rows swipe left: a short swipe, past 30% of the row, archives the beans and turns the row amber; a long one, past 65%, deletes them and turns it red. Each threshold gives the same haptics as History, and both actions offer "Undo" for 5 seconds and are offered to screen readers as actions on the row. On the archived beans list, the short swipe unarchives instead, also in amber. Recipe and grinder rows do not swipe; archiving a grinder can need a choice of replacement. Rows do not swipe while picking beans for a brew.
+
+In the stack of [Claude's tasting notes](ux.md#reviewing-several-brews-notes), the top card follows the finger and leans up to 8° as it goes: right saves Claude's notes and left discards them, each with "Undo" for 5 seconds. "Save", on the primary fill, or "Discard", on red, fades in at the card's top corner as the swipe nears the point where letting go acts (40% of the card's width, with History's haptics). Let go past it, the card leaves to that side in about 220 ms, and the next one grows into place.
+
+The stack's cards are solid, not dashed: there the whole screen is Claude's unsaved notes, so the dashed line has nothing to set apart. The top card is the pale clay fill with a faint clay hairline, 28 dp corners and a soft shadow. Up to two blank cards lie beneath it, turned 2.5° and -3.5°, each a deeper clay. "Review notes" stays the filled primary button inside the card; "Discard" (soft red) and "Save" (soft gray) share the footer.
 
 While a row is swiped, the action behind it shows on soft gray. Once the swipe passes the point where letting go acts (40% of the row), the phone gives one firm haptic, the fill changes over about 120 ms (to red for Delete, to the solid primary fill for Repeat), and the icon grows slightly. Pulling back under that point gives a lighter haptic and returns to gray. Haptics follow the phone's own settings.
 

@@ -60,7 +60,7 @@ class JournalDraftJourneyTest {
         BrewprintTheme(Appearance.LIGHT) { BrewprintApp(state, repository) }
     }
 
-    // Brew shows the older brew's card first, then the most recent brew's card, each with its own review.
+    // Brew shows the card both brews share first, then the most recent brew's card with its own review.
     private fun reviewRecent() = compose.onAllNodesWithContentDescription("Review tasting notes from Claude")[1].performScrollTo().performClick()
 
     private fun back() {
@@ -74,8 +74,10 @@ class JournalDraftJourneyTest {
         show(repository)
         // Unsaved edits on a brew with Claude's notes waiting don't get a second way in.
         compose.onNodeWithText("Resume tasting notes · Gesha Village").assertDoesNotExist()
-        // The most recent brew's card shows Claude's notes with their review inside; an older brew gets a card of its own.
-        compose.onNode(hasText("Tasting notes from Claude") and hasText("Gesha Village", substring = true)).assertIsDisplayed()
+        // The most recent brew's card shows Claude's notes with their review inside; with notes for two brews, a card
+        // they share comes first.
+        compose.onNode(hasText("Tasting notes from Claude") and hasText("2 brews to review")).assertIsDisplayed()
+        compose.onNodeWithText("Kii · Gesha Village").assertIsDisplayed()
         compose.onNodeWithText("Bright but a little thin").assertIsDisplayed()
         compose.onNodeWithText("Light body · Fruity").assertIsDisplayed()
         reviewRecent()
@@ -135,6 +137,58 @@ class JournalDraftJourneyTest {
         assertEquals(Journal(impression = "Floral"), state.brews.first { it.id == older.id }.journal)
         assertEquals(listOf(recent.id), state.journalDrafts.map { it.brewId })
         assertTrue("drafts/${older.id}" in state.sync.pending && "brews/${older.id}" !in state.sync.pending)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun `several brews' notes open as a stack to swipe right to save and left to discard, with Undo`() {
+        val repository = repository()
+        show(repository)
+        compose.onAllNodesWithContentDescription("Review tasting notes from Claude")[0].performClick()
+        compose.onNodeWithText("Notes from Claude").assertIsDisplayed()
+        compose.onNodeWithText("2 brews to review").assertIsDisplayed()
+        // The newest brew is on top; tapping it opens its review, and Back returns to the stack.
+        val top = { impression: String -> compose.onNode(hasText(impression) and hasClickAction()) }
+        top("Bright but a little thin").assertIsDisplayed()
+        compose.onNodeWithText("Floral").assertDoesNotExist()
+        top("Bright but a little thin").performClick()
+        compose.onNodeWithText("Review tasting notes").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("Notes from Claude").assertIsDisplayed()
+
+        // Left discards, but only once Undo is gone: Undo puts the card back on top.
+        top("Bright but a little thin").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Claude's notes discarded").assertExists()
+        top("Floral").assertIsDisplayed()
+        compose.onNodeWithText("Undo").performClick()
+        top("Bright but a little thin").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, repository.state.value.journalDrafts.size) }
+
+        // Right saves Claude's notes as they are, as "Save" beneath does, when the Undo window ends.
+        top("Bright but a little thin").performTouchInput { swipeRight() }
+        compose.onNodeWithText("Notes saved").assertExists()
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Notes saved").assertExists()
+        compose.mainClock.advanceTimeBy(UNDO_MILLIS + 1_000)
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val state = repository.state.value
+            assertEquals(claude, state.brews.first { it.id == recent.id }.journal)
+            assertEquals(listOf(older.id), state.journalDrafts.map { it.brewId })
+        }
+
+        // Screen readers discard without swiping; with nothing left to review, the stack returns to Brew.
+        top("Floral").performCustomAccessibilityActionWithLabel("Discard Claude's notes")
+        compose.onNodeWithText("Most recent brew").assertIsDisplayed()
+        // Opening a brew ends the Undo window, so the brew shows what was written.
+        compose.onNodeWithText("View brew").performClick()
+        compose.onNodeWithText("Claude's notes discarded").assertDoesNotExist()
+        compose.runOnIdle {
+            val state = repository.state.value
+            assertEquals(Journal(impression = "Floral"), state.brews.first { it.id == older.id }.journal)
+            assertTrue(state.journalDrafts.isEmpty())
+            assertTrue("drafts/${older.id}" in state.sync.pending && "brews/${older.id}" !in state.sync.pending)
+        }
     }
 
     @Test fun `a correction from Claude replaces an untouched review, and a draft resolved elsewhere closes it`() {
