@@ -227,6 +227,8 @@ private val HEADER_TOP = 12.dp
 private val PILL_FLOAT_TOP = 8.dp
 /** The pill's 48 dp touch area is taller than its 36 dp face by this much on each side. */
 private val PILL_INSET = 6.dp
+/** How far the header has slid away before the pill starts towards the corner: by then the actions are clear of its row. */
+private const val PILL_SIDEWAYS_FROM = .6f
 
 @Composable
 fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, pinHeader: Boolean = false, scrollKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -346,7 +348,9 @@ private fun PageHeader(title: String, back: (() -> Unit)?, openScale: (() -> Uni
                 pill.placeRelativeWithLayer(now.x - pill.width, now.y) {
                     val progress = away()
                     // The header's slide is undone, so the pill leaves its place only as fast as it moves to the corner.
-                    translationX = direction * progress * (width - now.x)
+                    // It moves sideways only once the actions have slid out of its row, and is back in its place before
+                    // they return, so it never crosses them.
+                    translationX = direction * ((progress - PILL_SIDEWAYS_FROM) / (1f - PILL_SIDEWAYS_FROM)).coerceIn(0f, 1f) * (width - now.x)
                     translationY = -slide() + progress * (PILL_FLOAT_TOP.toPx() - PILL_INSET.toPx() - HEADER_TOP.toPx() - now.y)
                 }
             }

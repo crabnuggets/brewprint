@@ -234,6 +234,36 @@ class ScaleScreenTest {
         capture("pill-add-action-large-text")
     }
 
+    @Test fun `the pill never crosses the header actions as the header slides away and back`() {
+        open()
+        repository.upsertRecipe(Recipe(name = "Ten pulses", dose = 15.0, pulses = List(10) { Pulse(water = 24.0, pourSeconds = 5, waitSeconds = if (it < 9) 10 else 0) })).getOrThrow()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Ten pulses").performScrollTo().performClick()
+        compose.waitForIdle()
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams")
+        val edit = compose.onNodeWithContentDescription("Edit recipe")
+        val start = pill.fetchSemanticsNode().boundsInRoot
+        var moved = false
+        fun frames() {
+            compose.mainClock.autoAdvance = false
+            repeat(30) {
+                compose.mainClock.advanceTimeByFrame()
+                val now = pill.fetchSemanticsNode().boundsInRoot
+                val action = edit.fetchSemanticsNode().boundsInRoot
+                if (now.left != start.left) moved = true
+                assert(!now.overlaps(action)) { "The pill at $now crosses Edit at $action" }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+        }
+        compose.onRoot().performTouchInput { swipeUp(startY = bottom * .8f, endY = bottom * .3f) }
+        frames()
+        assert(moved) { "The pill never moved to the corner" }
+        compose.onRoot().performTouchInput { swipeDown(startY = bottom * .3f, endY = bottom * .5f) }
+        frames()
+        assertEquals(start, pill.fetchSemanticsNode().boundsInRoot)
+    }
+
     @Test fun `the pill says when the scale is off`() {
         live = ScaleLive(connected = false)
         open()
