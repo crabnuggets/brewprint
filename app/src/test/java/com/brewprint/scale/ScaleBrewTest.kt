@@ -171,9 +171,53 @@ class ScaleBrewTest {
         assertEquals(grams, draft.scale!!.reached[0]!!, 0.01)
         val early = now - timer.startedAt
         feed(1000, flow = 5.0, to = 100.0)
+        // 5 g above the steady reading, but not yet for a second.
+        assertEquals(1, timer.step)
+        feed(1500, flow = 5.0, to = 100.0)
         assertEquals(2, timer.step)
+        // Recorded from the first rising reading, with the full Undo window from when it was confirmed.
         assertTrue(timer.pulseStarts[1] in early..early + 500)
-        assertNotNull(timer.undo)
+        assertTrue(timer.canUndo(now + 4_000))
+    }
+
+    @Test fun `a light press during a wait does not start the next pulse`() {
+        startBrew()
+        feed(7000, flow = 5.0, to = 40.5)
+        feed(1500)
+        // 3 g up for over a second: enough for the old 2 g rise.
+        feed(600, flow = 5.0, to = 43.5)
+        feed(1000)
+        feed(300, flow = -10.0, to = 40.5)
+        feed(1500)
+        assertEquals(1, timer.step)
+    }
+
+    @Test fun `a harder press or a swirl that moves up first does not start the next pulse, and a pour after it still does`() {
+        startBrew()
+        feed(7000, flow = 5.0, to = 40.5)
+        feed(1500)
+        feed(700, flow = 10.0, to = 47.5)
+        feed(500)
+        feed(400, flow = -20.0, to = 40.5)
+        feed(1500)
+        assertEquals(1, timer.step)
+        assertTrue(timer.byWeight)
+        feed(2500, flow = 5.0, to = 100.0)
+        assertEquals(2, timer.step)
+    }
+
+    @Test fun `a swirl that dips before it rises does not start the next pulse, even if it stays up for a second`() {
+        startBrew()
+        feed(7000, flow = 5.0, to = 40.5)
+        feed(1500)
+        feed(200, flow = -10.0, to = 38.5)
+        feed(400, flow = 25.0, to = 47.0)
+        // Long enough to start a pulse if only the hold counted, but too short to settle as a steady reading.
+        feed(1000)
+        feed(400, flow = -20.0, to = 40.5)
+        feed(1500)
+        assertEquals(1, timer.step)
+        assertTrue(timer.byWeight)
     }
 
     @Test fun `swirling during a wait follows the clock until the dripper is back, without starting a pulse`() {

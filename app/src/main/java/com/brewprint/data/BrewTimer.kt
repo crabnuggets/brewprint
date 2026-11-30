@@ -105,18 +105,23 @@ data class BrewTimer(
         return copy(stepAt = stepAt + (now - since), pausedMillis = pausedMillis + (now - since), pausedAt = null)
     }
 
-    /** Ends the current step now. Later steps keep their durations, so they all move earlier. */
-    fun skip(recipe: Recipe, now: Long): BrewTimer {
+    /**
+     * Ends the current step at [at]: now, or a moment ago when the scale has just confirmed a pour that began then,
+     * but never before the step began. Later steps keep their durations, so they all move earlier. Undo is offered for
+     * [UNDO_MILLIS] from [now].
+     */
+    fun skip(recipe: Recipe, now: Long, at: Long = now): BrewTimer {
         if (!canSkip(recipe, now)) return this
         val before = advanced(recipe, now)
         val running = before.resume(recipe, now)
+        val end = at.coerceIn(running.stepAt, now)
         val next = running.step + 1
         val startsPulse = next < recipe.timerSteps().size && next % 2 == 0
         return running.copy(
             step = next,
-            stepAt = now,
+            stepAt = end,
             stepExtra = 0,
-            pulseStarts = if (startsPulse) running.pulseStarts + (now - startedAt) else running.pulseStarts,
+            pulseStarts = if (startsPulse) running.pulseStarts + (end - startedAt) else running.pulseStarts,
             undo = before.copy(undo = null),
             undoUntil = now + UNDO_MILLIS,
         ).advanced(recipe, now)

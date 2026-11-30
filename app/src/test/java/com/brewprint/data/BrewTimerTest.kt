@@ -42,6 +42,16 @@ class BrewTimerTest {
         assertEquals(listOf(0, 45, 80, 103, 138), skipped.finish(recipe, at(200)).timing(recipe).pulseStarts)
     }
 
+    @Test fun `skipping from a moment ago records the pulse then and keeps the full Undo window`() {
+        val skipped = timer.skip(recipe, at(105), at = at(103))
+        assertEquals(listOf(0, 45, 80, 103, 138), skipped.finish(recipe, at(200)).timing(recipe).pulseStarts)
+        assertTrue(skipped.canUndo(at(109)))
+        assertFalse(skipped.canUndo(at(110)))
+        // A pour that began within a second of the wait still starts the pulse; never before the wait itself.
+        assertEquals(95_500L, timer.skip(recipe, at(97), at = at(95.5)).pulseStarts.last())
+        assertEquals(95_000L, timer.skip(recipe, at(97), at = at(90)).pulseStarts.last())
+    }
+
     @Test fun `undo within five seconds restores the schedule and expires after`() {
         val skipped = timer.skip(recipe, at(103))
         val undone = skipped.undone(at(107))
