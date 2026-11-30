@@ -56,7 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 /** How deep a screen sits: destinations, then screens opened from them, then screens opened from those. */
 private fun screenDepth(screen: String) = when (screen) {
     "notes", "edit" -> 2
-    "draft", "record", "scale" -> 1
+    "draft", "record" -> 1
     else -> 0
 }
 
@@ -67,6 +67,8 @@ data class ReviewRequest(val kind: String, val id: String, val number: Int)
 fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: Int = 0, reviewRequest: ReviewRequest? = null) {
     var tab by rememberSaveable { mutableStateOf("Brew") }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Scale screen opens over the screen it came from, which stays as it was: its scroll, its open item, its unsaved edits.
+    var scaleOpen by rememberSaveable { mutableStateOf(false) }
     var recordId by rememberSaveable { mutableStateOf<String?>(null) }
     var notesReturn by rememberSaveable { mutableStateOf<String?>(null) }
     var draftReturn by rememberSaveable { mutableStateOf<String?>(null) }
@@ -86,12 +88,14 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         if (openDraftRequest > 0 && draft != null) {
             // Going Back to the Brew screen leaves a timed draft on setup; the notification should open its sheet.
             if (draft.timer != null && draft.stage == DraftStage.SETUP) repository.updateDraft(draft.copy(stage = DraftStage.SHEET))
+            scaleOpen = false
             if (route != "draft") { draftReturn = null; draftFresh = false; route = "draft" }
         }
     }
     // A notification from Claude opens the draft's review, or where the draft was when it is already gone.
     LaunchedEffect(reviewRequest) {
         val request = reviewRequest ?: return@LaunchedEffect
+        scaleOpen = false
         if (request.kind == "journals") {
             if (state.brews.none { it.id == request.id }) { route = null; tab = "Brew"; return@LaunchedEffect }
             recordId = request.id
@@ -115,13 +119,17 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         if (draft?.timer != null && draft.recipe != null && draft.stage != DraftStage.REVIEW && draft.timer.stopped(draft.recipe, clock())) {
             repository.updateDraft(draft.copy(stage = DraftStage.REVIEW)).onFailure { error = it.message ?: "Couldn't open brew." }
         }
-        draftReturn = null; draftFresh = false; route = "draft"
+        draftReturn = null; draftFresh = false; route = "draft"; scaleOpen = false
     }
     fun openRecord(id: String) { recordId = id; route = "record" }
     fun repeat(id: String) {
         repository.repeatBrew(id).onSuccess { draftReturn = route; draftFresh = true; route = "draft" }.onFailure { error = it.message ?: "Couldn't repeat brew." }
     }
     val chrome = remember { Chrome() }
+    // The Scale screen sets the chrome for itself; the screen beneath gets its own back on closing.
+    val beneath = remember { arrayOf<Any>(true, 0.dp) }
+    fun openScale() { beneath[0] = chrome.navShown; beneath[1] = chrome.footerSpace; scaleOpen = true }
+    fun closeScale() { scaleOpen = false; chrome.navShown = beneath[0] as Boolean; chrome.footerSpace = beneath[1] as androidx.compose.ui.unit.Dp }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // A deleted brew is hidden at once and removed from storage only when the Undo window ends.
@@ -185,11 +193,11 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     }
     val shown = if (pendingDeletes.isEmpty()) state else state.copy(brews = state.brews.filterNot { it.id in pendingDeletes })
     // An item's own screen in the Library hides the navigation, as other screens opened from a destination do.
-    val navVisible = route == null && !libraryEditing && !(tab == "Library" && libraryNav.detailId != null)
+    val navVisible = route == null && !scaleOpen && !libraryEditing && !(tab == "Library" && libraryNav.detailId != null)
     chrome.navSpace = if (navVisible) 78.dp else 0.dp
     val cloud by com.brewprint.cloud.CloudSync.state.collectAsState()
     // Back on History, Library or Settings goes to Brew, the starting point; Library's own screens handle Back first.
-    BackHandler(enabled = route == null && tab != "Brew" && !libraryEditing) { tab = "Brew" }
+    BackHandler(enabled = route == null && !scaleOpen && tab != "Brew" && !libraryEditing) { tab = "Brew" }
     fun startBrew() {
         repository.startDraft().onSuccess { draftReturn = null; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
     }
@@ -199,14 +207,18 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).semantics { isTraversalGroup = true }) {
           CompositionLocalProvider(LocalChrome provides chrome) {
+           // The screen beneath the Scale screen steps back a little as it opens, as it would for any screen opened from it.
+           val under by androidx.compose.animation.core.animateFloatAsState(if (scaleOpen) 1f else 0f, tween(340), label = "under scale")
            // Opening a screen slides it in a short way while it fades; Back reverses it. Destinations cross-fade.
-           AnimatedContent(route ?: "tab:$tab", label = "screen", transitionSpec = { screenChange(screenDepth(initialState), screenDepth(targetState)) }) { screen ->
+           AnimatedContent(route ?: "tab:$tab", Modifier.graphicsLayer { translationX = -size.width / 16 * under }, label = "screen", transitionSpec = { screenChange(screenDepth(initialState), screenDepth(targetState)) }) { screen ->
             val leaving = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
             // A destination on its way out keeps what it last showed, so the change that opened the next screen,
             // such as a new brew's draft, doesn't redraw it while it fades.
             val held = remember { arrayOf(state, shown) }
             if (!leaving) { held[0] = state; held[1] = shown }
-            Box(Modifier.fillMaxSize().inert(leaving)) { CompositionLocalProvider(LocalScreenActive provides !leaving) {
+            // Every screen but Brew, which has its scale card, and a brew, which shows the scale its own way, has the scale pill.
+            val pill = if (state.scale != null && screen != "tab:Brew" && screen != "draft") ::openScale else null
+            Box(Modifier.fillMaxSize().inert(leaving || scaleOpen)) { CompositionLocalProvider(LocalScreenActive provides (!leaving && !scaleOpen), LocalScalePill provides pill) {
             when (screen) {
                 "draft" -> state.draft?.let { draft -> DraftFlow(draft, state, repository, onError, { route = draftReturn }, { openRecord(it) }, pairScale, useScale, draftFresh) }
                     // Only the screen being opened may close itself; the one animating out after a save has no draft by design.
@@ -214,14 +226,6 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                 "record" -> state.brews.find { it.id == recordId }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = null }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) }) }
                 "notes" -> state.brews.find { it.id == recordId }?.let { brew -> NotesScreen(brew, state.noteEdits.find { it.brewId == brew.id }?.journal, state.journalDrafts.find { it.brewId == brew.id }?.journal, repository, onError) { route = notesReturn } }
                 "edit" -> state.brews.find { it.id == recordId }?.let { brew -> EditRecord(brew, state, repository, onError) { route = "record" } }
-                "scale" -> state.scale?.let { paired ->
-                    val scale = LocalScale.current
-                    // A brew whose scale steps have begun, or whose timer runs by weight, depends on the scale's zero.
-                    val brewing = state.scaleHeldByBrew
-                    // While a brew is using the scale, the scale can't be changed from here.
-                    ScaleScreen(paired, scale.live, brewing, onTare = scale.tare, onResumeBrew = { resumeDraft() },
-                        chip = { connected, reading -> ScaleHeaderChip(state, scale, connected, reading, onChoose = useScale.takeIf { !brewing }) }) { route = null }
-                } ?: if (route == "scale") LaunchedEffect(Unit) { route = null } else Unit
                 else -> { val state = held[0]; val shown = held[1]; when (screen.removePrefix("tab:")) {
                     "Library" -> LibraryScreen(state, repository, onError, onEditingChanged = { libraryEditing = it }, onUndoable = ::offerLibraryUndo, nav = libraryNav,
                         onBrewWith = { beansId, recipeId ->
@@ -238,12 +242,33 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                                 repository.forgetScale(forgotten.address).onSuccess { com.brewprint.scale.ScaleLink.sync(context) }.onFailure { failure -> onError(failure.message ?: "Couldn't forget the scale.") }
                             })
                     }
-                    else -> BrewHome(shown, { resumeDraft() }, { openRecord(it) }, { repeat(it) }, { recordId = it; notesReturn = null; route = "notes" }, { libraryNav.reset(); tab = "Library" }, { route = "scale" },
+                    else -> BrewHome(shown, { resumeDraft() }, { openRecord(it) }, { repeat(it) }, { recordId = it; notesReturn = null; route = "notes" }, { libraryNav.reset(); tab = "Library" }, ::openScale,
                         onNotify = draftNotificationsSwitch(repository, onError),
                         onNotNow = { repository.dismissDraftNotificationOffer().onFailure { onError(it.message ?: "Couldn't save settings.") } })
                 } }
             }
             } }
+           }
+           // The Scale screen, over the screen it opened from. It slides in a short way while it fades; Back reverses it.
+           val paired = state.scale
+           if (scaleOpen && paired == null) LaunchedEffect(Unit) { closeScale() }
+           androidx.compose.animation.AnimatedVisibility(scaleOpen && paired != null,
+               enter = androidx.compose.animation.slideInHorizontally(tween(340)) { it / 8 } + androidx.compose.animation.fadeIn(tween(300)),
+               exit = androidx.compose.animation.slideOutHorizontally(tween(340)) { it / 8 } + androidx.compose.animation.fadeOut(tween(200))) {
+               val leaving = transition.targetState != androidx.compose.animation.EnterExitState.Visible
+               // Kept while it slides away, even after a forgotten scale has left the state.
+               val kept = remember { arrayOfNulls<PairedScale>(1) }
+               if (paired != null) kept[0] = paired
+               kept[0]?.let { opened ->
+                   Box(Modifier.fillMaxSize().inert(leaving)) { CompositionLocalProvider(LocalScreenActive provides !leaving) {
+                       val scale = LocalScale.current
+                       // A brew whose scale steps have begun, or whose timer runs by weight, depends on the scale's zero.
+                       val brewing = state.scaleHeldByBrew
+                       // While a brew is using the scale, the scale can't be changed from here.
+                       ScaleScreen(opened, scale.live, brewing, onTare = scale.tare, onResumeBrew = { resumeDraft() },
+                           chip = { connected, reading -> ScaleHeaderChip(state, scale, connected, reading, onChoose = useScale.takeIf { !brewing }) }, onClose = ::closeScale)
+                   } }
+               }
            }
           }
             val navShown = navVisible && (chrome.navShown || rememberTouchExploration())
@@ -258,7 +283,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
             // The Undo bar moves with the navigation instead of jumping.
             val lift by androidx.compose.animation.core.animateDpAsState(when {
                 navShown -> 78.dp
-                route != null -> chrome.footerSpace + 8.dp
+                route != null || scaleOpen -> chrome.footerSpace + 8.dp
                 else -> 8.dp
             }, tween(280), label = "snackbar")
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = lift).padding(horizontal = 8.dp)) {

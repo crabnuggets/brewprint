@@ -46,9 +46,17 @@ The tasting journal uses both; the owner accepted them on 2026-11-24 (page 10 of
 
 The name of the scale in use sits beside the title of the brew sheet and the Scale screen as quiet text with a scale icon. While another paired scale is on, it is a soft-filled button with an arrow, and tapping it grows the chip itself into the "Choose a scale" list: the same surface anchored at the chip's top right, the icon and name staying where they were, the arrow turning over. The size and corners change over about 320 ms and the rows fade in after a short delay. It is not a bottom sheet or the stock dropdown menu.
 
+## Scale pill
+
+With a scale paired, every screen except Brew, which has its scale card, the Scale screen and a brew's screens shows the scale pill in its header, before any header actions. It is a 36 dp soft-filled pill with the scale icon and the reading to 0.1 g ("15.2 g"), or "Off" or "– g" in a lighter tone, and no scale name. Its touch area is 48 dp tall. Tapping it opens the Scale screen; TalkBack hears "Scale, 15.2 grams". It keeps one width for every reading from 0 to 999.9 g and for each status, so a changing reading never moves the title or the actions.
+
+The pill never jumps. When the header's contents change, such as the title moving to its own line, it glides to its new place over about 300 ms. While the header slides away it stays in view, moving with the header's slide to the top right corner and turning from the soft fill into the surface with a hairline and a soft shadow; it returns with the header. Pairing or forgetting a scale fades it in or out.
+
+A header's title stays on the row while it fits there on one line. When the pill and the actions leave too little room, as for a long recipe name on a narrow phone, the title takes its own line beneath the row, at full width, instead of breaking into a narrow column.
+
 ## Screen chrome while scrolling
 
-- **Header.** A screen's header, with its title, Back action, and header actions, slides away as the content scrolls down and returns as soon as it scrolls up. Android Back keeps working while it is hidden. On the brew sheet the header stays while a timer runs, so the scale status is always in view.
+- **Header.** A screen's header, with its title, Back action, and header actions, slides away as the content scrolls down and returns as soon as it scrolls up. Android Back keeps working while it is hidden. The scale pill stays in view, at the top right corner. On the brew sheet the header stays while a timer runs, so the scale status is always in view.
 - **Bottom navigation.** The floating navigation hides as the content scrolls down and returns when it scrolls up or reaches the end.
 - **Brew action.** "New brew", or "Resume brew" while a brew is in progress, sits in the middle of the bottom navigation on every destination. It is a filled primary icon button with the selected pill's corners: "+" for New brew and "▶" for Resume brew, with no text label; screen readers hear its name. It never covers the screen's content. It hides and returns with the navigation, and stays in view with it while TalkBack is on. Screen readers reach it after the screen's content, between History and Library.
 - **Footer actions.** Actions pinned to the bottom of a screen, such as Pause, the skip action, and "Save brew", never hide. On the running brew sheet they take one row of buttons with "Finish brew" as a smaller action beneath. Actions that share a row split it evenly; when one would not fit its share, as on a narrow screen or with large text, they stack at full width with a gap, never staggered.

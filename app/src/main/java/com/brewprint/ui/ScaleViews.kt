@@ -66,6 +66,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
@@ -186,6 +188,51 @@ internal fun ScaleChip(name: String, connected: Boolean, reading: Boolean = true
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Outlined.Scale, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
         Text(if (status == null) name else "$name · $status", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * The scale's live reading in a screen's header, or "Off", so it stays in view while weighing beans for a recipe.
+ * It opens the Scale screen. It keeps one width from 0 to 999.9 g and for each status, so a changing reading never
+ * moves the title or the actions beside it. [glass] goes from 0 to 1 as the header slides away and the pill floats
+ * over the content by itself: the soft fill turns into the surface with a line and a shadow.
+ */
+@Composable
+internal fun HeaderScalePill(onOpen: () -> Unit, glass: () -> Float) {
+    val live = LocalScale.current.live
+    val colors = MaterialTheme.colorScheme
+    val grams = live.grams?.takeIf { live.connected && !live.silent }
+    val spoken = "Scale, " + if (!live.connected) "off" else if (grams == null) "no reading" else "${tenths(grams)} grams"
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).tabular()
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val reserve = remember(style, density) { with(density) { measurer.measure("888.8 g", style).size.width.toDp() } }
+    val shape = RoundedCornerShape(LocalLook.current.pillRadius)
+    val fill = colors.soft
+    val surface = colors.surface
+    val line = colors.outlineVariant
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.heightIn(min = 48.dp).clickable(source, indication = null, role = Role.Button, onClickLabel = "Open", onClick = onOpen).clearAndSetSemantics { contentDescription = spoken },
+        contentAlignment = Alignment.Center) {
+        Row(Modifier.pressScale(source)
+            .graphicsLayer { shadowElevation = glass() * 6.dp.toPx(); this.shape = shape; clip = false }
+            .drawBehind {
+                val away = glass()
+                val outline = shape.createOutline(size, layoutDirection, this)
+                drawOutline(outline, androidx.compose.ui.graphics.lerp(fill, surface, away))
+                if (away > 0f) drawOutline(outline, line.copy(alpha = line.alpha * away), style = Stroke(1.dp.toPx()))
+            }
+            .height(36.dp).padding(start = 10.dp, end = 12.dp).animateContentSize(androidx.compose.animation.core.tween(250)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Outlined.Scale, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            Box(Modifier.widthIn(min = reserve), contentAlignment = Alignment.Center) {
+                if (grams == null) Text(if (!live.connected) "Off" else "– g", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                else Text(androidx.compose.ui.text.buildAnnotatedString {
+                    append(tenths(grams))
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)) { append(" g") }
+                }, color = if (live.taring) colors.onSurfaceVariant else colors.onSurface, style = style, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 

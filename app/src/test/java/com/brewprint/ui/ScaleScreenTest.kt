@@ -178,4 +178,71 @@ class ScaleScreenTest {
         compose.onNodeWithText("Tare").assertIsDisplayed()
         capture("scale-small-largest")
     }
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
+
+    @Test fun `the scale pill shows the reading on other screens and opens the scale`() {
+        open()
+        // Brew has its scale card, so it has no pill.
+        compose.onAllNodesWithContentDescription("Scale, 18.4 grams").assertCountEquals(0)
+        tab("History").performClick()
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().assertHasClickAction()
+        capture("pill-history")
+        live = ScaleLive(connected = true, grams = 152.6, steady = true)
+        compose.onNodeWithContentDescription("Scale, 152.6 grams").performClick()
+        compose.onNodeWithContentDescription("On scale, 152.6 grams").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        tab("History").assertIsSelected()
+        compose.onNodeWithContentDescription("Scale, 152.6 grams").assertIsDisplayed()
+    }
+
+    @Test fun `closing the scale returns to the recipe it was opened from`() {
+        open()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Three pours").performClick()
+        // A short name stays on the row beside the pill.
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = compose.onNode(hasText("Three pours") and isHeading()).fetchSemanticsNode().boundsInRoot
+        assert(title.top < pill.bottom) { "$title below $pill" }
+        capture("pill-recipe")
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").performClick()
+        compose.onNodeWithText("Tare").performClick()
+        assertEquals(1, tares)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Edit recipe").assertIsDisplayed()
+        compose.onNode(hasText("Three pours") and isHeading()).assertIsDisplayed()
+    }
+
+    @Test fun `the pill says when the scale is off`() {
+        live = ScaleLive(connected = false)
+        open()
+        tab("Settings").performClick()
+        compose.onNodeWithContentDescription("Scale, off").assertIsDisplayed()
+        live = ScaleLive(connected = true, grams = null, silent = true)
+        compose.onNodeWithContentDescription("Scale, no reading").assertIsDisplayed()
+        capture("pill-no-reading")
+    }
+
+    @Test fun `without a paired scale no screen has the pill`() {
+        open(paired = false)
+        for (destination in listOf("History", "Library", "Settings")) {
+            tab(destination).performClick()
+            compose.onAllNodes(hasContentDescription("Scale,", substring = true)).assertCountEquals(0)
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    @Test fun `a long recipe name moves below the pill instead of squeezing beside it`() {
+        open()
+        val name = "Gesha washed, two pours"
+        repository.upsertRecipe(Recipe(name = name, dose = 15.0, pulses = listOf(Pulse(water = 225.0, pourSeconds = 40)))).getOrThrow()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText(name).performScrollTo().performClick()
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = compose.onNode(hasText(name) and isHeading()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        // Beneath the row, on one line at full width.
+        assert(title.top >= pill.bottom) { "$title beside $pill" }
+        assert(title.height < pill.height) { "$title wraps" }
+        capture("pill-long-name-360")
+    }
 }

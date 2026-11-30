@@ -189,7 +189,7 @@ A TIMEMORE Dot (the "Black Mirror" open protocol) can guide a timed brew. The sc
 
 ### Weighing without a brew
 
-The "Scale" card on Brew opens the Scale screen, for weighing beans or anything else without starting a brew. It shows the scale's name beside the title, one large reading to 0.1 g, and "Tare" as its footer action, usable as often as needed. Nothing here is saved, and the screen stays on while it is open.
+The "Scale" card on Brew opens the Scale screen, for weighing beans or anything else without starting a brew. Every other screen outside a brew, such as History, a recipe's page or Settings, has the scale pill at the top right of its header: the live reading, "Off" or "– g", which also opens it. So a recipe can stay open while its beans are weighed. The Scale screen opens over the screen it came from, and Back returns to that screen as it was, with its scroll and any unsaved edits. A brew's screens show the scale their own way and have no pill. It shows the scale's name beside the title, one large reading to 0.1 g, and "Tare" as its footer action, usable as often as needed. Nothing here is saved, and the screen stays on while it is open.
 
 - **Taring.** The reading dims and "Taring" shows until the scale reads about 0 g. If it does not within 1.5 seconds: "The scale didn't tare" with "Tap Tare again, or press the scale's tare button."
 - **Not connected.** "Turn the scale on" with "It connects by itself." "Tare" is unavailable.
