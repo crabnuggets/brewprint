@@ -56,7 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 /** How deep a screen sits: destinations, then screens opened from them, then screens opened from those. */
 private fun screenDepth(screen: String) = when (screen) {
     "notes", "edit" -> 2
-    "draft", "record" -> 1
+    "draft", "record", "stack" -> 1
     else -> 0
 }
 
@@ -79,6 +79,23 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // The Library tab's place, kept here so a brew started from an item returns to that item.
     val libraryNav = rememberSaveable(saver = LibraryNav.Saver) { LibraryNav() }
     val onError: (String) -> Unit = { error = it }
+    // Claude's notes swiped in the stack, as "save:<brew id>" or "discard:<brew id>". They are hidden at once and
+    // saved or discarded when their Undo window ends, so Undo never has to bring back a draft the account has deleted.
+    val pendingNotes = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf() }
+    var notesUndoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun commitNotes(entry: String) {
+        if (!pendingNotes.remove(entry)) return
+        val id = entry.substringAfter(':')
+        // Saving writes the notes as they are now, including a correction from Claude that arrived during the window.
+        val draft = repository.state.value.journalDrafts.find { it.brewId == id } ?: return
+        if (entry.startsWith("save:")) repository.saveDraftedNotes(id, draft.journal).onFailure { onError("Couldn't save notes. Try again.") }
+        else repository.discardJournalDraft(id).onFailure { onError(it.message ?: "Couldn't discard Claude's notes.") }
+    }
+    // Anything that opens a brew, its notes or another Undo bar ends a swipe's Undo first, so it starts from what was written.
+    fun settleNotes() {
+        notesUndoJob?.cancel()
+        pendingNotes.toList().forEach(::commitNotes)
+    }
     // Changes are written to storage in the background, so a failed write is reported when it happens.
     LaunchedEffect(repository) { repository.saveError.filterNotNull().collect { error = it } }
     val clock = LocalClock.current
@@ -98,8 +115,10 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         scaleOpen = false
         if (request.kind == "journals") {
             if (state.brews.none { it.id == request.id }) { route = null; tab = "Brew"; return@LaunchedEffect }
+            settleNotes()
             recordId = request.id
-            if (state.journalDrafts.any { it.brewId == request.id }) { notesReturn = "record"; route = "notes" } else route = "record"
+            // Read what settling just wrote, not the state this was composed with.
+            if (repository.state.value.journalDrafts.any { it.brewId == request.id }) { notesReturn = "record"; route = "notes" } else route = "record"
         } else {
             route = null
             tab = "Library"
@@ -121,7 +140,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         }
         draftReturn = null; draftFresh = false; route = "draft"; scaleOpen = false
     }
-    fun openRecord(id: String) { recordId = id; route = "record" }
+    fun openRecord(id: String) { settleNotes(); recordId = id; route = "record" }
     fun repeat(id: String) {
         repository.repeatBrew(id).onSuccess { draftReturn = route; draftFresh = true; route = "draft" }.onFailure { error = it.message ?: "Couldn't repeat brew." }
     }
@@ -144,6 +163,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
     fun offerUndo() {
         undoJob?.cancel()
+        settleNotes()
         // One Undo bar at a time, the newest: a Library swipe's ends, so this one isn't kept waiting behind it.
         libraryUndoJob?.cancel()
         libraryUndo = null
@@ -164,6 +184,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // A Library swipe acts at once, and a newer one ends the previous one's Undo. Behind a History Undo it waits its turn:
     // its time starts once its own bar shows.
     fun offerLibraryUndo(offer: BeansUndo) {
+        settleNotes()
         libraryUndoJob?.cancel()
         libraryUndo = Json.encodeToString(offer)
         libraryUndoJob = scope.launch {
@@ -188,12 +209,50 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
             if (result == SnackbarResult.ActionPerformed) offer.undo(repository).onFailure { onError(it.message ?: "Couldn't undo. Try again.") }
         }
     }
+    fun reviewSwiped(brewId: String, save: Boolean) {
+        val entry = (if (save) "save:" else "discard:") + brewId
+        // The previous swipe's Undo ends, and it is written, when the next swipe offers its own.
+        settleNotes()
+        pendingNotes += entry
+        notesUndoJob = scope.launch {
+            var undone = false
+            try {
+                val wait = accessibility?.calculateRecommendedTimeoutMillis(UNDO_MILLIS, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_MILLIS
+                val visuals = object : SnackbarVisuals {
+                    override val message = if (save) "Notes saved" else "Claude's notes discarded"
+                    override val actionLabel = "Undo"
+                    override val withDismissAction = false
+                    override val duration = SnackbarDuration.Indefinite
+                }
+                // Behind another Undo bar it waits its turn: its time starts once its own bar shows.
+                val timer = launch {
+                    val shownBar = snapshotFlow { snackbar.currentSnackbarData }.first { it?.visuals === visuals }
+                    kotlinx.coroutines.delay(wait)
+                    shownBar?.dismiss()
+                }
+                undone = snackbar.showSnackbar(visuals) == SnackbarResult.ActionPerformed
+                timer.cancel()
+            } finally {
+                if (undone) pendingNotes.remove(entry) else commitNotes(entry)
+            }
+        }
+    }
     // After recreation, a window still open is offered again for the time left; one that has ended is written.
     LaunchedEffect(Unit) {
         if (pendingDeletes.isNotEmpty()) offerUndo()
         libraryUndo?.let { offerLibraryUndo(Json.decodeFromString<BeansUndo>(it)) }
+        // A swipe's Undo isn't offered again after recreation; the swipe stands.
+        settleNotes()
     }
-    val shown = if (pendingDeletes.isEmpty()) state else state.copy(brews = state.brews.filterNot { it.id in pendingDeletes })
+    val reviewed = pendingNotes.associate { it.substringAfter(':') to it.startsWith("save:") }
+    val shown = if (pendingDeletes.isEmpty() && reviewed.isEmpty()) state else state.copy(
+        // Notes swiped to save show on their brew during the Undo window, as they will once saved.
+        brews = state.brews.filterNot { it.id in pendingDeletes }.map { brew ->
+            state.journalDrafts.find { it.brewId == brew.id && reviewed[brew.id] == true }?.let { brew.copy(journal = it.journal) } ?: brew
+        },
+        journalDrafts = state.journalDrafts.filterNot { it.brewId in reviewed },
+        noteEdits = state.noteEdits.filterNot { reviewed[it.brewId] == true },
+    )
     // An item's own screen in the Library hides the navigation, as other screens opened from a destination do.
     val navVisible = route == null && !scaleOpen && !libraryEditing && !(tab == "Library" && libraryNav.detailId != null)
     chrome.navSpace = if (navVisible) 78.dp else 0.dp
@@ -228,12 +287,17 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                 "record" -> state.brews.find { it.id == recordId }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = null }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) }) }
                 "notes" -> state.brews.find { it.id == recordId }?.let { brew -> NotesScreen(brew, state.noteEdits.find { it.brewId == brew.id }?.journal, state.journalDrafts.find { it.brewId == brew.id }?.journal, repository, onError) { route = notesReturn } }
                 "edit" -> state.brews.find { it.id == recordId }?.let { brew -> EditRecord(brew, state, repository, onError) { route = "record" } }
+                "stack" -> shown.claudeNotes().takeIf { it.isNotEmpty() }?.let { notes ->
+                    ClaudeNotesStack(notes, onReview = { settleNotes(); recordId = it; notesReturn = "stack"; route = "notes" },
+                        onSave = { reviewSwiped(it, save = true) }, onDiscard = { reviewSwiped(it, save = false) }) { route = null }
+                    // The last one reviewed, here or in its review, returns to Brew.
+                } ?: if (route == "stack") LaunchedEffect(Unit) { route = null } else Unit
                 else -> { val state = held[0]; val shown = held[1]; when (screen.removePrefix("tab:")) {
                     "Library" -> LibraryScreen(state, repository, onError, onEditingChanged = { libraryEditing = it }, onUndoable = ::offerLibraryUndo, nav = libraryNav,
                         onBrewWith = { beansId, recipeId ->
                             repository.startDraftWith(beansId, recipeId).onSuccess { draftReturn = null; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
                         }, onResumeBrew = { resumeDraft() })
-                    "History" -> HistoryScreen(shown.brews, state.journalDrafts.map { it.brewId }.toSet(), state.draft == null,{ openRecord(it) }, { repeat(it) }, { delete(it) })
+                    "History" -> HistoryScreen(shown.brews, shown.journalDrafts.map { it.brewId }.toSet(), state.draft == null,{ openRecord(it) }, { repeat(it) }, { delete(it) })
                     "Settings" -> SettingsScreen(state.appearance, state.timerSettings, { repository.setAppearance(it).onFailure { failure -> onError(failure.message ?: "Couldn't save appearance.") } }, { repository.setTimerSettings(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } }, account = { AccountSettings(state.draftNotifications, onDraftNotifications = draftNotificationsSwitch(repository, onError), onError = onError) },
                         experiments = state.experiments, onExperiments = { repository.setExperiments(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } },
                         about = { AboutSettings(repository, onError) }) {
@@ -244,7 +308,8 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                                 repository.forgetScale(forgotten.address).onSuccess { com.brewprint.scale.ScaleLink.sync(context) }.onFailure { failure -> onError(failure.message ?: "Couldn't forget the scale.") }
                             })
                     }
-                    else -> BrewHome(shown, { resumeDraft() }, { openRecord(it) }, { repeat(it) }, { recordId = it; notesReturn = null; route = "notes" }, { libraryNav.reset(); tab = "Library" }, ::openScale,
+                    else -> BrewHome(shown, { resumeDraft() }, { openRecord(it) }, { repeat(it) }, { settleNotes(); recordId = it; notesReturn = null; route = "notes" }, { libraryNav.reset(); tab = "Library" }, ::openScale,
+                        onNotesStack = { route = "stack" },
                         onNotify = draftNotificationsSwitch(repository, onError),
                         onNotNow = { repository.dismissDraftNotificationOffer().onFailure { onError(it.message ?: "Couldn't save settings.") } })
                 } }
@@ -302,13 +367,12 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
  * sits in the middle of the navigation. Every theme shows the same things in the same order.
  */
 @Composable
-private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onNotes: (String) -> Unit, onDrafts: () -> Unit, onScale: () -> Unit, onNotify: (Boolean) -> Unit = {}, onNotNow: () -> Unit = {}) {
+private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onNotes: (String) -> Unit, onDrafts: () -> Unit, onScale: () -> Unit, onNotesStack: () -> Unit = {}, onNotify: (Boolean) -> Unit = {}, onNotNow: () -> Unit = {}) {
     Page("Brew") {
         state.draft?.let { draft -> InProgressCard(draft, onResume) }
         val drafts = state.libraryDrafts
         val recent = state.brews.maxByOrNull { it.startedAt }
-        // Claude's notes for the most recent brew are reviewed from its card; older brews get a card each.
-        val olderNotes = state.journalDrafts.mapNotNull { draft -> state.brews.find { it.id == draft.brewId && it.id != recent?.id }?.let { it to draft.journal } }
+        val notes = state.claudeNotes()
         // Until answered, the first draft card offers notifications, while signed in with them off.
         var offered = state.sync.userId == null || state.draftNotifications || state.draftNotificationOfferDismissed
         val offer: @Composable () -> Unit = { DraftNotificationOffer({ onNotify(true) }, onNotNow) }
@@ -320,10 +384,14 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
             extra = nextOffer(),
             onClick = onDrafts,
         )
-        olderNotes.forEach { (brew, journal) ->
+        // Several brews' notes share one card, which opens them as a stack; the most recent brew's are also on its own
+        // card below. One older brew's notes get a card of their own.
+        val single = notes.singleOrNull()?.takeIf { (brew, _) -> brew.id != recent?.id }
+        if (notes.size > 1 || single != null) {
             // The offer would put a second filled button inside Claude's box, so it stands alone above it.
             nextOffer()?.let { offer -> Panel { offer() } }
-            ClaudeNotesCard(brew, journal) { onNotes(brew.id) }
+            if (single != null) ClaudeNotesCard("${single.first.beans.name} · ${dateTime(single.first.startedAt)}", single.second.impression) { onNotes(single.first.id) }
+            else ClaudeNotesCard("${notes.size} brews to review", notes.joinToString(" · ") { it.first.beans.name }, onNotesStack)
         }
         // A paired scale can weigh without a brew: its line shows the reading and opens the Scale screen.
         state.scale?.let { ScaleHomeCard(it, LocalScale.current.live, onScale) }
@@ -430,9 +498,12 @@ private fun HomeBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
     }
 }
 
-/** An older brew's card on Brew while Claude's notes for it wait: the whole card is Claude's box, with its review inside. */
+/**
+ * A card on Brew for Claude's notes waiting: the whole card is Claude's box, with its review inside. For one older brew
+ * [detail] is its beans and date and [body] Claude's impression; for several, it counts them and [body] names them.
+ */
 @Composable
-private fun ClaudeNotesCard(brew: BrewRecord, journal: Journal, onReview: () -> Unit) {
+private fun ClaudeNotesCard(detail: String, body: String, onReview: () -> Unit) {
     val claude = claudeColors()
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().claudeBox(20.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -440,12 +511,12 @@ private fun ClaudeNotesCard(brew: BrewRecord, journal: Journal, onReview: () -> 
             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(40.dp).background(claude.mark, CircleShape).padding(10.dp), tint = claude.onMark)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Tasting notes from Claude", Modifier.semantics { heading() }, color = claude.ink, style = MaterialTheme.typography.titleMedium)
-                Text("${brew.beans.name} · ${dateTime(brew.startedAt)}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (journal.impression.isNotBlank()) {
+        if (body.isNotBlank()) {
             HorizontalDivider(color = claude.line.copy(alpha = .35f))
-            Text(journal.impression, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
         }
         ReviewNotesButton(onReview)
     }
