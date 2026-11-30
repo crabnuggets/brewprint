@@ -8,6 +8,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +44,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +76,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -174,37 +185,57 @@ internal fun VersionPanel(
     }
 }
 
+/** How long "Checking for updates…" stays up at least, so a quick answer doesn't flash past. */
+internal const val CHECK_FLOOR_MS = 800L
+
+/** [update], except that each check shows as "Checking" for at least [CHECK_FLOOR_MS]. */
 @Composable
-private fun UpdateStatus(update: UpdateState, brewing: Boolean, installAllowed: Boolean, onCheck: () -> Unit, onUpdate: () -> Unit, onNotes: (String) -> Unit) {
+private fun heldWhileChecking(update: UpdateState): UpdateState {
+    val latest by rememberUpdatedState(update)
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { latest }.filter { it == UpdateState.Checking }.collectLatest { held = true; delay(CHECK_FLOOR_MS); held = false }
+    }
+    return if (held) UpdateState.Checking else update
+}
+
+@Composable
+private fun UpdateStatus(latest: UpdateState, brewing: Boolean, installAllowed: Boolean, onCheck: () -> Unit, onUpdate: () -> Unit, onNotes: (String) -> Unit) {
     val check: @Composable () -> Unit = { IconAction(Icons.Outlined.Refresh, "Check for updates", onClick = onCheck) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when (update) {
-            UpdateState.Unavailable -> StatusLine(Icons.Outlined.Info, "Updates are off in debug builds", "Install a release from GitHub to get updates here.")
-            UpdateState.Checking -> StatusLine(null, "Checking for updates…")
-            UpdateState.UpToDate -> StatusLine(Icons.Outlined.CheckCircle, "Up to date", action = check)
-            UpdateState.CheckFailed -> StatusLine(Icons.Outlined.CloudOff, "Couldn't check for updates", "Check your connection and try again.", action = check)
-            is UpdateState.Available -> {
-                val release = update.release
-                StatusLine(Icons.Outlined.SystemUpdate, "Brewprint ${release.version} is available", if (release.beta) "Beta release" else null)
-                when (update.step) {
-                    UpdateState.Step.READY -> {
-                        val note = when {
-                            update.problem != null -> update.problem
-                            brewing -> "Finish your brew first. Brewprint closes while it updates."
-                            !installAllowed -> "Android will ask you to allow Brewprint to install updates."
-                            else -> "Brewprint closes while it updates."
+    // One status cross-fades into the next; a download's progress and a new note change in place.
+    AnimatedContent(heldWhileChecking(latest), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), label = "update-status",
+        contentKey = { it::class to (it as? UpdateState.Available)?.step },
+        transitionSpec = { fadeIn(tween(240, delayMillis = 60)) togetherWith fadeOut(tween(150)) using SizeTransform { _, _ -> tween(300) } }) { update ->
+        // The status on its way out can't be tapped or announced.
+        Column(Modifier.fillMaxWidth().inert(transition.targetState == EnterExitState.PostExit), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (update) {
+                UpdateState.Unavailable -> StatusLine(Icons.Outlined.Info, "Updates are off in debug builds", "Install a release from GitHub to get updates here.")
+                UpdateState.Checking -> StatusLine(null, "Checking for updates…")
+                UpdateState.UpToDate -> StatusLine(Icons.Outlined.CheckCircle, "Up to date", action = check)
+                UpdateState.CheckFailed -> StatusLine(Icons.Outlined.CloudOff, "Couldn't check for updates", "Check your connection and try again.", action = check)
+                is UpdateState.Available -> {
+                    val release = update.release
+                    StatusLine(Icons.Outlined.SystemUpdate, "Brewprint ${release.version} is available", if (release.beta) "Beta release" else null)
+                    when (update.step) {
+                        UpdateState.Step.READY -> {
+                            val note = when {
+                                update.problem != null -> update.problem
+                                brewing -> "Finish your brew first. Brewprint closes while it updates."
+                                !installAllowed -> "Android will ask you to allow Brewprint to install updates."
+                                else -> "Brewprint closes while it updates."
+                            }
+                            Text(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (update.problem != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            ActionRow {
+                                SoftButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { onNotes(release.pageUrl) }) { Text("What's new") }
+                                PrimaryButton(enabled = !brewing, modifier = Modifier.heightIn(min = 48.dp), onClick = onUpdate) { Text("Update") }
+                            }
                         }
-                        Text(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (update.problem != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                        ActionRow {
-                            SoftButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { onNotes(release.pageUrl) }) { Text("What's new") }
-                            PrimaryButton(enabled = !brewing, modifier = Modifier.heightIn(min = 48.dp), onClick = onUpdate) { Text("Update") }
+                        UpdateState.Step.DOWNLOADING -> {
+                            LinearProgressIndicator(progress = { update.progress }, modifier = Modifier.fillMaxWidth())
+                            Text("Downloading… ${(update.progress * 100).roundToInt()}%", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.tabular())
                         }
+                        UpdateState.Step.INSTALLING -> Text("Installing… Brewprint closes while it updates.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
-                    UpdateState.Step.DOWNLOADING -> {
-                        LinearProgressIndicator(progress = { update.progress }, modifier = Modifier.fillMaxWidth())
-                        Text("Downloading… ${(update.progress * 100).roundToInt()}%", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.tabular())
-                    }
-                    UpdateState.Step.INSTALLING -> Text("Installing… Brewprint closes while it updates.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

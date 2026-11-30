@@ -153,6 +153,21 @@ class AboutSettingsTest {
         state("debug", UpdateState.Unavailable, "Updates are off in debug builds")
     }
 
+    @Test fun `a quick check still shows Checking for a moment`() {
+        show(SaveDialog { null })
+        compose.onNodeWithText("Up to date").performScrollTo().assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        updates.value = UpdateState.Checking
+        compose.mainClock.advanceTimeBy(100)
+        updates.value = UpdateState.UpToDate
+        compose.mainClock.advanceTimeBy(CHECK_FLOOR_MS - 300)
+        compose.onNodeWithText("Checking for updates…").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("Up to date")).fetchSemanticsNodes().isEmpty())
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Up to date").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasText("Checking for updates…")).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun `an update in dark appearance`() {
         updates.value = UpdateState.Available(release)
         show(SaveDialog { null }, appearance = Appearance.DARK)
