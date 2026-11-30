@@ -227,8 +227,8 @@ private val HEADER_TOP = 12.dp
 private val PILL_FLOAT_TOP = 8.dp
 /** The pill's 48 dp touch area is taller than its 36 dp face by this much on each side. */
 private val PILL_INSET = 6.dp
-/** How far the header has slid away before the pill starts towards the corner: by then the actions are clear of its row. */
-private const val PILL_SIDEWAYS_FROM = .6f
+/** The header's own bottom padding. */
+private val HEADER_BOTTOM = 12.dp
 
 @Composable
 fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, pinHeader: Boolean = false, scrollKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -274,7 +274,7 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
                 }.graphicsLayer { translationY = offset }
                     .paper { offset }
                     .then(if (scrolledUnder) Modifier.drawBehind { drawLine(outlineVariant, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx()) } else Modifier)
-                    .padding(start = if (back == null) 24.dp else 8.dp, end = 16.dp, top = HEADER_TOP, bottom = 12.dp),
+                    .padding(start = if (back == null) 24.dp else 8.dp, end = 16.dp, top = HEADER_TOP, bottom = HEADER_BOTTOM),
                 actions)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Spacer(Modifier.fillMaxWidth().layout { measurable, constraints ->
@@ -336,7 +336,10 @@ private fun PageHeader(title: String, back: (() -> Unit)?, openScale: (() -> Uni
         val line = maxOf(lead?.height ?: 0, row.height, pill?.height ?: 0, if (inline) text.height else 0)
         if (pill == null) glide[0] = null
         val direction = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 1 else -1
-        layout(width, if (inline) line else line + text.height) {
+        val height = if (inline) line else line + text.height
+        // The whole header, which slides away by its own height.
+        val slid = height + HEADER_TOP.roundToPx() + HEADER_BOTTOM.roundToPx()
+        layout(width, height) {
             lead?.placeRelative(0, (line - lead.height) / 2)
             text.placeRelative(if (inline) start else indent, if (inline) (line - text.height) / 2 else line)
             row.placeRelative(width - row.width, (line - row.height) / 2)
@@ -348,10 +351,12 @@ private fun PageHeader(title: String, back: (() -> Unit)?, openScale: (() -> Uni
                 pill.placeRelativeWithLayer(now.x - pill.width, now.y) {
                     val progress = away()
                     // The header's slide is undone, so the pill leaves its place only as fast as it moves to the corner.
-                    // It moves sideways only once the actions have slid out of its row, and is back in its place before
-                    // they return, so it never crosses them.
-                    translationX = direction * ((progress - PILL_SIDEWAYS_FROM) / (1f - PILL_SIDEWAYS_FROM)).coerceIn(0f, 1f) * (width - now.x)
-                    translationY = -slide() + progress * (PILL_FLOAT_TOP.toPx() - PILL_INSET.toPx() - HEADER_TOP.toPx() - now.y)
+                    val rise = HEADER_TOP.toPx() + now.y - (PILL_FLOAT_TOP.toPx() - PILL_INSET.toPx())
+                    // It moves sideways only once the actions, sliding up with the header, have cleared its top, and is
+                    // back in its place before they return, so it never crosses them.
+                    val clear = if (row.width == 0) 0f else (((line + row.height) / 2 - now.y) / (slid - rise)).coerceIn(0f, .9f)
+                    translationX = direction * ((progress - clear) / (1f - clear)).coerceIn(0f, 1f) * (width - now.x)
+                    translationY = -slide() - progress * rise
                 }
             }
         }

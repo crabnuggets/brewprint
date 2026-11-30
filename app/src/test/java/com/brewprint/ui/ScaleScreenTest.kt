@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import com.brewprint.data.*
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -243,24 +244,26 @@ class ScaleScreenTest {
         val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams")
         val edit = compose.onNodeWithContentDescription("Edit recipe")
         val start = pill.fetchSemanticsNode().boundsInRoot
-        var moved = false
-        fun frames() {
+        val corner = compose.onRoot().fetchSemanticsNode().boundsInRoot.right - with(compose.density) { 16.dp.toPx() }
+        // A short swipe with the clock held, so every frame of the slide is checked, not only its end.
+        fun slide(gesture: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
             compose.mainClock.autoAdvance = false
+            compose.onRoot().performTouchInput(gesture)
+            var between = 0
             repeat(30) {
                 compose.mainClock.advanceTimeByFrame()
                 val now = pill.fetchSemanticsNode().boundsInRoot
                 val action = edit.fetchSemanticsNode().boundsInRoot
-                if (now.left != start.left) moved = true
+                if (now.left > start.left + 1f && now.right < corner - 1f) between++
                 assert(!now.overlaps(action)) { "The pill at $now crosses Edit at $action" }
             }
+            assert(between > 0) { "No frame caught the pill on its way" }
             compose.mainClock.autoAdvance = true
             compose.waitForIdle()
         }
-        compose.onRoot().performTouchInput { swipeUp(startY = bottom * .8f, endY = bottom * .3f) }
-        frames()
-        assert(moved) { "The pill never moved to the corner" }
-        compose.onRoot().performTouchInput { swipeDown(startY = bottom * .3f, endY = bottom * .5f) }
-        frames()
+        slide { swipeUp(startY = bottom * .8f, endY = bottom * .3f, durationMillis = 32L) }
+        assertEquals(corner, pill.fetchSemanticsNode().boundsInRoot.right, 1f)
+        slide { swipeDown(startY = bottom * .3f, endY = bottom * .5f, durationMillis = 32L) }
         assertEquals(start, pill.fetchSemanticsNode().boundsInRoot)
     }
 
