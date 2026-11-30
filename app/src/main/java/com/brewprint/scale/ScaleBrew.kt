@@ -15,6 +15,12 @@ private const val RISE_MILLIS = 300L
 private const val TARGET_SLACK = 1.0
 private const val DROP_GRAMS = 5.0
 private const val RETURN_GRAMS = 3.0
+/** During a wait, the next pulse starts early only once the reading has stood this far above the steady reading... */
+private const val PULSE_GRAMS = 5.0
+/** ...for this long. A hand pressing on the brewer lets go sooner; water stays. */
+private const val PULSE_HOLD_MILLIS = 1_000L
+/** During a wait the total on the scale cannot fall, so a fall of more than this from the highest reading is a hand or a swirl. */
+private const val FALL_GRAMS = 1.0
 /** A dripper weighs far more than this, and nothing else takes so much off the scale in drawdown. */
 private const val LIFT_GRAMS = 20.0
 /** A reading this close to 0 g counts as zero. */
@@ -39,8 +45,13 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
     /** The last steady reading. Kept while the dripper is off, so its return can be recognised. */
     private var steady: Double? = null
     private var zeroed = false
-    /** A wait may start the next pulse early: flow has stopped since the step began. */
+    /** A wait may start the next pulse early: flow has stopped since the step began, and the reading has not fallen since. */
     private var detect = false
+    /** The highest reading since [detect] was last armed. */
+    private var peak = 0.0
+    /** When the reading first stood [PULSE_GRAMS] above the steady reading, and when that rise began. */
+    private var aboveSince: Long? = null
+    private var pourFrom: Long? = null
     private var dripperOff = false
     private var lost = false
     private var lostForGood = false
@@ -234,13 +245,23 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
             TimerPhase.WAIT -> {
                 if (quiet && !view.paused && !detect) {
                     detect = true
+                    peak = grams
+                    aboveSince = null
                     if (data.reached.getOrNull(view.pulse) == null) save { it.copy(reached = it.reached.with(view.pulse, grams)) }
                 }
-                val rise = riseAt
-                if (detect && timer.byWeight && last != null && rise != null && now - rise >= RISE_MILLIS && grams >= last + RISE_GRAMS) {
-                    detect = false
-                    repository.updateTimer { d, t, r -> d.copy(timer = t.skip(r, now)) }
-                }
+                if (detect) peak = maxOf(peak, grams)
+                // Water only moves from the dripper into the server, so a fall is a hand on the brewer or a swirl.
+                if (detect && grams < peak - FALL_GRAMS) detect = false
+                if (detect && timer.byWeight && last != null && grams >= last + PULSE_GRAMS) {
+                    val since = aboveSince ?: now.also { aboveSince = it; pourFrom = riseAt ?: it }
+                    if (now - since >= PULSE_HOLD_MILLIS) {
+                        detect = false
+                        aboveSince = null
+                        // The pulse starts when the water began to land, not when it was confirmed.
+                        val from = pourFrom ?: since
+                        repository.updateTimer { d, t, r -> d.copy(timer = t.skip(r, now, at = from)) }
+                    }
+                } else aboveSince = null
             }
             TimerPhase.DRAWDOWN -> if (quiet && data.water == null && data.liftSeconds == null) {
                 save { it.copy(water = grams, reached = it.reached.with(recipe.pulses.lastIndex, grams)) }
