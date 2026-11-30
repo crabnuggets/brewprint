@@ -85,7 +85,7 @@ class DraftNotificationJourneyTest {
         compose.onNodeWithText("Review tasting notes").assertIsDisplayed()
         compose.onNodeWithText("Peachy").assertExists()
         back()
-        compose.onNodeWithText("Review tasting notes from Claude").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Review tasting notes from Claude").assertIsDisplayed()
         compose.onNodeWithText("Repeat").assertExists()
     }
 

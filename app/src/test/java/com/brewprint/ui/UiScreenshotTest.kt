@@ -218,6 +218,39 @@ class UiScreenshotTest {
         pair("drafts-review-recipe")
     }
 
+    @Test fun `capture tasting notes from Claude in each theme`() {
+        var appearance by mutableStateOf(Appearance.LIGHT)
+        var theme by mutableStateOf(Theme.MONOCHROME)
+        val repository = seededRepository()
+        val brews = repository.state.value.brews
+        // The same pick as Brew's "Most recent brew".
+        repository.applyDrafts(emptyList(), listOf(
+            JournalDraft(brews.maxBy { it.startedAt }.id,Journal(impression = "Bright and peachy up front, a little thin. Sweeter as it cooled.", body = "Light", flavorTags = listOf("Fruity"), finishLength = "Medium", nextTime = "Two ticks finer")),
+            JournalDraft(brews.minBy { it.startedAt }.id, Journal(impression = "Juicy, blackcurrant, long finish.")),
+        )).getOrThrow()
+        compose.setContent {
+            val state by repository.state.collectAsState()
+            BrewprintTheme(appearance, theme) { BrewprintApp(state, repository) }
+        }
+        fun all(name: String) {
+            compose.runOnIdle { theme = Theme.MONOCHROME; appearance = Appearance.LIGHT }
+            capture("$name-light")
+            compose.runOnIdle { appearance = Appearance.DARK }
+            capture("$name-dark")
+            compose.runOnIdle { theme = Theme.BLUEPRINT; appearance = Appearance.LIGHT }
+            capture("$name-blueprint")
+            compose.runOnIdle { theme = Theme.MONOCHROME }
+        }
+        all("claude-notes-home")
+        compose.onNode(hasText("History") and isSelectable()).performClick()
+        all("claude-notes-history")
+        compose.onNode(hasText("Brew") and isSelectable()).performClick()
+        tap("View brew")
+        all("claude-notes-record")
+        compose.onNodeWithContentDescription("Review tasting notes from Claude").performClick()
+        all("claude-notes-review")
+    }
+
     // Match Robolectric's floating-window width to avoid its dialog layout loop: robolectric/robolectric#8460.
     @Config(qualifiers = "w320dp-h891dp-xxhdpi")
     @Test fun `capture typing the coffee weight light and dark`() {

@@ -89,6 +89,19 @@ The owner accepted the [draft notifications board](draft-notifications/index.htm
 | --- | --- |
 | [Drafts from Claude, as notifications](draft-notifications/n1.png) | One draft on the lock screen, several drafts grouped, the one-time offer on Brew, the Settings switch with permission blocked |
 
+## Tasting notes from Claude
+
+The owner accepted the [tasting notes from Claude boards](claude-notes/index.html) on 2026-11-30. They are hand-written HTML rendered to PNG, in the style of the draft notifications board. The accepted design is board 6, with History's tag and the review screen from board 5: Claude's notes in a pale clay box with a dashed line, and "Review notes", with a spark, inside the box. Boards 2 to 4 are the steps that led there, kept for reference; board 2's "no Claude orange" was later reversed by the owner. Behavior is defined in [UX journeys](../../ux.md#tasting-notes-from-claude) and the colors in [UI design direction](../../ui-design.md#drafts-from-claude), which supersede the boards where they differ. The boards still float "New brew" at the bottom right; it now sits in the middle of the navigation.
+
+| Reference | Screens |
+| --- | --- |
+| [1. Before](claude-notes/b1.png) | Brew, Brew without a draft, the brew record, History, as they were |
+| [2. Three ways on Brew](claude-notes/b2.png) | A card at the top, the draft inside the brew's card, a tag and a filled button |
+| [3. Option B, monochrome](claude-notes/b3.png) | The brew record, an older brew, History, dark |
+| [4. Claude's color](claude-notes/b4.png) | Line and spark, tinted box, clay button, tinted box in dark |
+| [5. The tinted box across the app](claude-notes/b5.png) | The brew record, an older brew, **History's tag**, **the review screen beside red** |
+| [6. Review inside the draft](claude-notes/b6.png) | **Accepted.** Most recent brew, the brew record, an older brew, dark |
+
 ## Coverage and revisions
 
 Library, recipe editing, guided tasting fields, appearance settings, empty states, draft resumption, validation, and failure states are not illustrated. Build those from the written docs using the same visual language. A missing control or state in a mockup does not remove a written requirement.
