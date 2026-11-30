@@ -319,12 +319,14 @@ private fun PageHeader(title: String, back: (() -> Unit)?, openScale: (() -> Uni
         val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val lead = leads.firstOrNull()?.measure(loose)
-        val row = rows.first().measure(loose)
         val pill = pills.firstOrNull()?.measure(loose)
         val start = lead?.width ?: 0
-        // The pill keeps the actions' own spacing from them.
-        val gap = if (pill != null && row.width > 0) 8.dp.roundToPx() else 0
-        val room = (width - start - row.width - gap - (pill?.width ?: 0)).coerceAtLeast(0)
+        val spacing = 8.dp.roundToPx()
+        // The actions give way to the pill, so a long text action with large text wraps instead of pushing the pill over Back.
+        val row = rows.first().measure(loose.copy(maxWidth = (width - start - (pill?.let { it.width + spacing } ?: 0)).coerceAtLeast(0)))
+        // The pill keeps the actions' own spacing from them, and from a title beside it.
+        val gap = if (pill != null && row.width > 0) spacing else 0
+        val room = (width - start - row.width - gap - (pill?.let { it.width + spacing } ?: 0)).coerceAtLeast(0)
         val inline = titles.first().maxIntrinsicWidth(Constraints.Infinity) <= room
         // Beneath the row, the title lines up with the content.
         val indent = if (lead != null) 16.dp.roundToPx() else 0

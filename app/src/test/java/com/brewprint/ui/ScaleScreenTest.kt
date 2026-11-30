@@ -213,6 +213,27 @@ class ScaleScreenTest {
         compose.onNode(hasText("Three pours") and isHeading()).assertIsDisplayed()
     }
 
+    @Test fun `opening the scale from an editor lets go of the keyboard`() {
+        open()
+        compose.openLibrarySection("recipes")
+        compose.onNodeWithText("Add recipe").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performClick().assertIsFocused()
+        compose.onNodeWithContentDescription("Scale, 18.4 grams").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onAllNodes(isFocused()).assertCountEquals(0)
+    }
+
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    @Test fun `a text action at large text leaves the pill clear of Back`() {
+        RuntimeEnvironment.setFontScale(2f)
+        open()
+        compose.openLibrarySection("recipes")
+        val back = compose.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot
+        val pill = compose.onNodeWithContentDescription("Scale, 18.4 grams").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assert(pill.left >= back.right) { "$pill over $back" }
+        capture("pill-add-action-large-text")
+    }
+
     @Test fun `the pill says when the scale is off`() {
         live = ScaleLive(connected = false)
         open()

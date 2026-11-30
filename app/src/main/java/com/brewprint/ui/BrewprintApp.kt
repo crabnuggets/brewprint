@@ -128,7 +128,9 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     val chrome = remember { Chrome() }
     // The Scale screen sets the chrome for itself; the screen beneath gets its own back on closing.
     val beneath = remember { arrayOf<Any>(true, 0.dp) }
-    fun openScale() { beneath[0] = chrome.navShown; beneath[1] = chrome.footerSpace; scaleOpen = true }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // An editor beneath keeps its text but lets go of the keyboard, which would otherwise cover the Scale screen.
+    fun openScale() { focus.clearFocus(); beneath[0] = chrome.navShown; beneath[1] = chrome.footerSpace; scaleOpen = true }
     fun closeScale() { scaleOpen = false; chrome.navShown = beneath[0] as Boolean; chrome.footerSpace = beneath[1] as androidx.compose.ui.unit.Dp }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

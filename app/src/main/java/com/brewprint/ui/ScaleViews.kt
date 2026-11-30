@@ -222,7 +222,7 @@ internal fun HeaderScalePill(onOpen: () -> Unit, glass: () -> Float) {
                 drawOutline(outline, androidx.compose.ui.graphics.lerp(fill, surface, away))
                 if (away > 0f) drawOutline(outline, line.copy(alpha = line.alpha * away), style = Stroke(1.dp.toPx()))
             }
-            .height(36.dp).padding(start = 10.dp, end = 12.dp).animateContentSize(androidx.compose.animation.core.tween(250)),
+            .heightIn(min = 36.dp).padding(start = 10.dp, end = 12.dp).animateContentSize(androidx.compose.animation.core.tween(250)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.Scale, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
             Box(Modifier.widthIn(min = reserve), contentAlignment = Alignment.Center) {
