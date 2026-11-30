@@ -40,12 +40,16 @@ const val ACTION_UNDO = "com.brewprint.timer.UNDO"
 const val ACTION_FINISH = "com.brewprint.timer.FINISH"
 const val ACTION_UNFINISH = "com.brewprint.timer.UNFINISH"
 
-private val tones by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
+private val notificationTones by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
+private val mediaTones by lazy { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull() }
 
-/** Marks a step change with a vibration and a short tone, as Settings allow. */
+/**
+ * Marks a step change with a vibration and a short tone, as Settings allow. The tone follows the media volume
+ * while the app is on screen, and the notification volume otherwise.
+ */
 fun stepCue(context: Context, settings: TimerSettings) {
     if (settings.vibrate) context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
-    if (settings.sound) tones?.startTone(ToneGenerator.TONE_PROP_BEEP2, 200)
+    if (settings.sound) (if (BrewTimerService.appOpen) mediaTones else notificationTones)?.startTone(ToneGenerator.TONE_PROP_BEEP2, 200)
 }
 
 /** What a notification action does to the draft. Stale taps, such as Undo after its 5 s, change nothing. */
