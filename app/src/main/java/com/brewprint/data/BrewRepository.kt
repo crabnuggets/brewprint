@@ -168,7 +168,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     fun upsertGrinder(grinder: Grinder): Result<Unit> = change { current ->
         require(grinder.name.isNotBlank()) { "Enter a name." }
-        require(grinder.lastSetting == null || grinder.lastSetting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from 0 to 100." }
+        require(grinder.lastSetting == null || grinder.lastSetting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." }
         val grinders = current.grinders.filterNot { it.id == grinder.id } + grinder
         val default = current.defaultGrinderId ?: grinders.firstOrNull { !it.archived }?.id
         current.copy(grinders = grinders, defaultGrinderId = default) to Unit
@@ -243,7 +243,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     fun updateGrinderSetting(id: String, setting: Int): Result<Unit> = change { current ->
         require(current.grinders.any { it.id == id && !it.archived }) { "Choose an active grinder." }
-        require(setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from 0 to 100." }
+        require(setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." }
         current.copy(grinders = current.grinders.map { if (it.id == id) it.copy(lastSetting = setting) else it }) to Unit
     }
 
@@ -376,7 +376,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     fun updateDraft(draft: BrewDraft): Result<Unit> = change { current ->
         require(current.draft?.id == draft.id) { "This brew draft is no longer active." }
-        require(draft.setting == null || draft.setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from 0 to 100." }
+        require(draft.setting == null || draft.setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." }
         current.copy(draft = draft) to Unit
     }
 
@@ -389,7 +389,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
         val beans = requireNotNull(draft.beans) { "Choose beans." }
         val grinder = requireNotNull(draft.grinder) { "Choose a grinder." }
         val setting = requireNotNull(draft.setting) { "Enter a grind setting." }
-        require(setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from 0 to 100." }
+        require(setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." }
         val recipe = requireNotNull(draft.recipe) { "Choose a recipe." }.normalized()
         require(recipe.validationErrors().isEmpty()) { "Check the recipe plan." }
         require(current.grinders.any { it.id == grinder.id && !it.archived }) { "Choose an active grinder." }
@@ -420,7 +420,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     fun updateBrew(brew: BrewRecord): Result<Unit> = change { current ->
         require(current.brews.any { it.id == brew.id }) { "Brew not found." }
-        require(brew.setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from 0 to 100." }
+        require(brew.setting in MIN_GRIND_SETTING..MAX_GRIND_SETTING) { "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." }
         require(brew.beans.name.isNotBlank() && brew.beans.roaster.isNotBlank()) { "Enter beans and roaster." }
         require(brew.grinder.name.isNotBlank()) { "Enter a grinder name." }
         require(brew.recipe.validationErrors().isEmpty()) { "Check the recipe plan." }
