@@ -201,7 +201,8 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
             detect = false
         }
         if (view.paused) detect = false
-        high = maxOf(high, grams)
+        // In drawdown only a steady reading raises the peak, so putting the dripper back with a bump cannot make it read as off.
+        if (view.phase != TimerPhase.DRAWDOWN || quiet) high = maxOf(high, grams)
         val last = steady
         // Water only accumulates, so in drawdown the dripper coming off shows as a fall from the highest reading,
         // even before the water has settled.

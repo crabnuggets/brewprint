@@ -465,7 +465,7 @@ class ScaleBrewTest {
         assertEquals(TimerPhase.DRAWDOWN, TimerNow(recipe, timer, now).phase)
         // Lifted to swirl before the water settled, then put back with an overshoot.
         feed(300, flow = -1000.0, to = 30.0)
-        feed(200, flow = 1000.0, to = 112.0)
+        feed(200, flow = 1000.0, to = 130.0)
         feed(1500, to = 100.8)
         assertNull(draft.scale!!.liftSeconds)
         assertEquals(100.8, draft.scale!!.water!!, 0.01)
