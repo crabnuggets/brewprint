@@ -229,11 +229,14 @@ class NavigationTest {
     fun `on a narrow phone with large text every tab keeps a 48 dp target`() {
         RuntimeEnvironment.setFontScale(1.5f)
         compose.setContent { BrewprintTheme(Appearance.LIGHT) { FloatingNavigation("Settings", shown = true) {} } }
-        compose.onAllNodes(tab).fetchSemanticsNodes().forEach { node ->
+        val tabs = compose.onAllNodes(tab).fetchSemanticsNodes()
+        tabs.forEach { node ->
             val width = with(compose.density) { node.size.width.toDp() }
             val height = with(compose.density) { node.size.height.toDp() }
             assertTrue("tab is $width x $height", width >= 47.5.dp && height >= 47.5.dp)
         }
+        // The selected tab is as wide as the others, so the bar stays even around the action.
+        assertEquals(1, tabs.map { it.size.width }.distinct().size)
         val action = compose.onNodeWithTag("brew-action").assertIsDisplayed().fetchSemanticsNode()
         assertTrue(with(compose.density) { action.size.width.toDp() >= 47.5.dp && action.size.height.toDp() >= 47.5.dp })
     }

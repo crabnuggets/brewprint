@@ -389,7 +389,7 @@ internal fun FloatingNavigation(selectedTab: String, shown: Boolean, modifier: M
                 // Each side takes half of what the action leaves, so the action stays in the middle whichever tab is selected.
                 val side: @Composable RowScope.(List<String>) -> Unit = { destinations ->
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        destinations.forEach { NavTab(it, it == selectedTab, syncFailed && it == "Settings") { onSelect(it) } }
+                        destinations.forEach { NavTab(it, it == selectedTab, syncFailed && it == "Settings", Modifier.weight(1f, fill = false)) { onSelect(it) } }
                     }
                 }
                 side(Destinations.take(2))
@@ -401,11 +401,12 @@ internal fun FloatingNavigation(selectedTab: String, shown: Boolean, modifier: M
 }
 
 @Composable
-private fun NavTab(destination: String, selected: Boolean, alert: Boolean, onClick: () -> Unit) {
+private fun NavTab(destination: String, selected: Boolean, alert: Boolean, modifier: Modifier, onClick: () -> Unit) {
     // Every destination shows only its icon, so the bar fits beside the brew action; the selected one sits in a soft pill
-    // with a filled icon, and screen readers hear each name. Every tab is the pill's size, so selecting one moves no icon.
+    // with a filled icon, and screen readers hear each name. Every tab is the pill's size, so selecting one moves no icon;
+    // on a phone too narrow for that, the tabs on each side share their room evenly.
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(LocalLook.current.pillRadius))
             .background(if (selected) MaterialTheme.colorScheme.soft else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
