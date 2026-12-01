@@ -82,7 +82,7 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
                                 Text(pendingValue?.toString() ?: "\u2014", Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp), fontWeight = FontWeight.Medium)
                                 Text("ticks", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
                             }
-                            Text("0\u2013100", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            Text("$MIN_GRIND_SETTING\u2013$MAX_GRIND_SETTING", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (stacked) {
@@ -103,7 +103,7 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
                     { text -> input = text; parseGrindSetting(text)?.let { pendingValue = it; onValue(it) } },
                     "Enter value, ticks",
                     KeyboardType.Number,
-                    error = if (parseGrindSetting(input) == null) "Enter whole ticks from 0 to 100." + (pendingValue?.let { " This brew uses $it ticks." } ?: "") else null,
+                    error = if (parseGrindSetting(input) == null) "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." + (pendingValue?.let { " This brew uses $it ticks." } ?: "") else null,
                 ) }
                 Text("Last recorded setting: ${lastSetting?.let { "$it ticks" } ?: "Not recorded"}", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Text("Wheel finish", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelLarge)

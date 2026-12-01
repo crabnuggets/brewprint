@@ -300,7 +300,7 @@ class UiScreenshotTest {
     fun `capture narrow dial with large font and reachable input`() {
         RuntimeEnvironment.setFontScale(1.5f)
         compose.setContent {
-            BrewprintTheme(Appearance.LIGHT) { GrinderDial(100, 24, DialFinish.METAL, {}, {}, {}) }
+            BrewprintTheme(Appearance.LIGHT) { GrinderDial(200, 24, DialFinish.METAL, {}, {}, {}) }
         }
         capture("dial-narrow-large-font", dialog = true)
         compose.onNode(hasText("Enter value, ticks") and hasSetTextAction()).performScrollTo().assertIsDisplayed()

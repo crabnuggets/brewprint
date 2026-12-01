@@ -57,20 +57,20 @@ class GrinderDialTest {
             }
         }
         val field = compose.onNode(hasText("Enter value, ticks") and hasSetTextAction())
-        for (invalid in listOf("-1", "101", "24.0", "24.5", "1e1", "abc", "")) {
+        for (invalid in listOf("-1", "201", "24.0", "24.5", "1e1", "abc", "")) {
             field.performScrollTo().performTextReplacement(invalid)
             field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
             // An invalid entry never reaches the brew, so it keeps its last valid setting.
             compose.runOnIdle { assertTrue(settings.isEmpty()) }
         }
-        for (valid in listOf(0, 100)) {
+        for (valid in listOf(0, 200)) {
             field.performTextReplacement(valid.toString())
             field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error).not())
             compose.runOnIdle { assertEquals(valid, settings.last()) }
         }
         field.performTextReplacement("")
         field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-        compose.runOnIdle { assertEquals(100, settings.last()) }
+        compose.runOnIdle { assertEquals(200, settings.last()) }
     }
 
     @Test fun `wheel exposes accessible adjustments without visible increase decrease buttons`() {
@@ -89,27 +89,27 @@ class GrinderDialTest {
         compose.onNodeWithContentDescription("Decrease grind setting").assertDoesNotExist()
         val wheel = compose.onNode(hasContentDescription("Grinder adjustment wheel", substring = true))
         val range = wheel.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
-        assertEquals(0f..100f, range.range)
-        assertEquals(99, range.steps)
+        assertEquals(0f..200f, range.range)
+        assertEquals(199, range.steps)
         adjust("Increase grind setting", true)
         wheel.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "25 ticks"))
         adjust("Decrease grind setting", true)
         compose.runOnIdle { assertEquals(listOf(25, 24), settings) }
-        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(100f)) }
+        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(200f)) }
         adjust("Increase grind setting", false)
-        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(101f)) }
+        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(201f)) }
         wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
         adjust("Decrease grind setting", false)
         wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(-1f)) }
         wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(Float.NaN)) }
-        compose.runOnIdle { assertEquals(listOf(25, 24, 100, 0), settings) }
+        compose.runOnIdle { assertEquals(listOf(25, 24, 200, 0), settings) }
     }
 
     @Test fun `wheel drag stops at upper bound without extra value events`() {
         val settings = mutableListOf<Int>()
         compose.setContent {
             BrewprintTheme(Appearance.LIGHT) {
-                GrinderDial(99, 24, DialFinish.METAL, { it?.let(settings::add) }, {}, {})
+                GrinderDial(199, 24, DialFinish.METAL, { it?.let(settings::add) }, {}, {})
             }
         }
         val wheel = compose.onNode(hasContentDescription("Grinder adjustment wheel", substring = true))
@@ -121,7 +121,7 @@ class GrinderDialTest {
                 up()
             }
         }
-        compose.runOnIdle { assertEquals(listOf(100), settings) }
+        compose.runOnIdle { assertEquals(listOf(200), settings) }
     }
 
     @Test fun `unchanged wheel bound emits neither value nor haptic`() {
@@ -130,12 +130,12 @@ class GrinderDialTest {
         compose.setContent {
             view = LocalView.current
             BrewprintTheme(Appearance.LIGHT) {
-                GrinderDial(100, 24, DialFinish.METAL, settings::add, {}, {})
+                GrinderDial(200, 24, DialFinish.METAL, settings::add, {}, {})
             }
         }
         val before = shadowOf(view).lastHapticFeedbackPerformed()
         val wheel = compose.onNode(hasContentDescription("Grinder adjustment wheel", substring = true))
-        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(100f)) }
+        wheel.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(!it(200f)) }
         adjust("Increase grind setting", false)
         wheel.performTouchInput {
             down(Offset(1f, height / 2f))

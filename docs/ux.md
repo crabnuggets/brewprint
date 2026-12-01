@@ -76,7 +76,7 @@ In the Library, swiping a beans row left archives it with a short swipe or delet
 
 ### Grinders
 
-Require a name. Offer a last recorded setting in whole ticks from 0 through 100, inclusive, and optional reference notes, such as "Count from my usual zero mark". Keep the range visible as neutral helper text. Do not assume a shared physical zero or direction of adjustment across grinders. Do not instruct the user to force the burrs closed to establish a reference. The half-wheel dial and direct numeric entry use the same range. The dial has no visible increase or decrease buttons; retain accessible wheel adjustment semantics.
+Require a name. Offer a last recorded setting in whole ticks from 0 through 200, inclusive, and optional reference notes, such as "Count from my usual zero mark". Keep the range visible as neutral helper text. Do not assume a shared physical zero or direction of adjustment across grinders. Do not instruct the user to force the burrs closed to establish a reference. The half-wheel dial and direct numeric entry use the same range. The dial has no visible increase or decrease buttons; retain accessible wheel adjustment semantics.
 
 With one grinder, select it automatically. With several, let the user choose a default on a grinder's page; the grinder list marks it "Default". Selecting another grinder loads its own recorded setting, never the previous grinder's tick count. Require a setting in brew setup if the selected grinder has none.
 

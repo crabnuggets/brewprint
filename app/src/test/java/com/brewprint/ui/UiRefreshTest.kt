@@ -124,10 +124,10 @@ class UiRefreshTest {
         compose.onNodeWithText("Enter a grinder name.").assertDoesNotExist()
         field("Name").performScrollTo().performTextInput("Hand grinder")
         val setting = field("Last recorded setting, ticks, optional")
-        for (invalid in listOf("-1", "101", "24.0", "24.5", "1e1", "abc")) {
+        for (invalid in listOf("-1", "201", "24.0", "24.5", "1e1", "abc")) {
             setting.performScrollTo().performTextReplacement(invalid)
             setting.assert(error)
-            compose.onNodeWithText("Enter whole ticks from 0 to 100.").assertExists()
+            compose.onNodeWithText("Enter whole ticks from 0 to 200.").assertExists()
             compose.onNodeWithText("Save grinder").performScrollTo().assertIsNotEnabled()
         }
         setting.performScrollTo().performTextReplacement("0")
@@ -135,19 +135,19 @@ class UiRefreshTest {
         compose.onNodeWithText("Save grinder").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(0, repository.state.value.grinders.single().lastSetting) }
         tap("Edit grinder")
-        field("Last recorded setting, ticks, optional").performScrollTo().performTextReplacement("100")
+        field("Last recorded setting, ticks, optional").performScrollTo().performTextReplacement("200")
         compose.onNodeWithText("Save grinder").performScrollTo().assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals(100, repository.state.value.grinders.single().lastSetting) }
+        compose.runOnIdle { assertEquals(200, repository.state.value.grinders.single().lastSetting) }
     }
 
     // Match Robolectric's floating-window width to avoid its dialog layout loop: robolectric/robolectric#8460.
     @Config(qualifiers = "w320dp-h891dp")
     @Test fun `explicit grinder setting update rejects invalid ticks and saves endpoint`() {
-        compose.runOnIdle { repository.upsertGrinder(Grinder(name = "Hand grinder", lastSetting = 100)).getOrThrow() }
+        compose.runOnIdle { repository.upsertGrinder(Grinder(name = "Hand grinder", lastSetting = 200)).getOrThrow() }
         compose.openLibrarySection("grinders")
         tap("Hand grinder")
         tap("Update last recorded setting")
-        field("Grind setting, ticks").performTextReplacement("101")
+        field("Grind setting, ticks").performTextReplacement("201")
         field("Grind setting, ticks").assert(error)
         compose.onNodeWithText("Update setting").assertIsNotEnabled()
         field("Grind setting, ticks").performTextReplacement("0")
@@ -205,9 +205,9 @@ class UiRefreshTest {
     @Test fun `record correction rejects invalid ticks and accepts endpoints without changing grinder`() {
         seedSavedBrew()
         tap("View brew")
-        for (endpoint in listOf("0", "100")) {
+        for (endpoint in listOf("0", "200")) {
             tap("Edit brew")
-            for (invalid in listOf("-1", "101", "1.0", "1.5", "abc")) {
+            for (invalid in listOf("-1", "201", "1.0", "1.5", "abc")) {
                 field("Grind setting, ticks").performScrollTo().performTextReplacement(invalid)
                 field("Grind setting, ticks").assert(error)
                 compose.onNodeWithText("Save brew").performScrollTo().assertIsNotEnabled()
@@ -225,7 +225,7 @@ class UiRefreshTest {
         seedSavedBrew()
         tap("New brew")
         tap("Adjust")
-        field("Enter value, ticks").performScrollTo().performTextReplacement("101")
+        field("Enter value, ticks").performScrollTo().performTextReplacement("201")
         tap("Close")
         // An invalid entry stays in the dial; the brew keeps its last valid setting.
         compose.onNodeWithText("Use this plan").assertIsDisplayed().assertIsEnabled()
@@ -234,18 +234,18 @@ class UiRefreshTest {
             assertEquals(24, repository.state.value.grinders.single().lastSetting)
         }
         tap("Adjust")
-        field("Enter value, ticks").performScrollTo().performTextReplacement("100")
+        field("Enter value, ticks").performScrollTo().performTextReplacement("200")
         tap("Close")
         compose.runOnIdle {
-            assertEquals(100, repository.state.value.draft?.setting)
+            assertEquals(200, repository.state.value.draft?.setting)
             assertEquals(24, repository.state.value.grinders.single().lastSetting)
         }
         tap("Use this plan")
         tap("Finish without timing")
         tap("Save brew")
         compose.runOnIdle {
-            assertEquals(100, repository.state.value.grinders.single().lastSetting)
-            assertEquals(listOf(24, 100), repository.state.value.brews.map { it.setting }.sorted())
+            assertEquals(200, repository.state.value.grinders.single().lastSetting)
+            assertEquals(listOf(24, 200), repository.state.value.brews.map { it.setting }.sorted())
         }
     }
 }
