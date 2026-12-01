@@ -403,14 +403,14 @@ internal fun FloatingNavigation(selectedTab: String, shown: Boolean, modifier: M
 @Composable
 private fun NavTab(destination: String, selected: Boolean, alert: Boolean, onClick: () -> Unit) {
     // Every destination shows only its icon, so the bar fits beside the brew action; the selected one sits in a soft pill
-    // with a filled icon, and screen readers hear each name.
+    // with a filled icon, and screen readers hear each name. Every tab is the pill's size, so selecting one moves no icon.
     Box(
         Modifier
             .clip(RoundedCornerShape(LocalLook.current.pillRadius))
             .background(if (selected) MaterialTheme.colorScheme.soft else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { text = AnnotatedString(destination); if (alert) stateDescription = "Sync failed" }
-            .size(width = if (selected) 56.dp else 48.dp, height = 48.dp),
+            .size(width = 56.dp, height = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box {

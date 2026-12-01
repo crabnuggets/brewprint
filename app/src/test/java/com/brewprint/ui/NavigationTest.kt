@@ -104,6 +104,22 @@ class NavigationTest {
         compose.mainClock.autoAdvance = true
     }
 
+    @Test fun `the navigation's icons keep their places whichever destination is selected`() {
+        open(repository())
+        fun centres() = Destinations.map { destination ->
+            val bounds = compose.onNode(tab and hasText(destination)).getUnclippedBoundsInRoot()
+            ((bounds.left + bounds.right) / 2).value
+        }
+        val first = centres()
+        Destinations.forEach { destination ->
+            compose.onNode(tab and hasText(destination)).performClick()
+            compose.waitForIdle()
+            centres().zip(first).forEachIndexed { index, (now, before) ->
+                assertEquals("${Destinations[index]} moved with $destination selected", before, now, .01f)
+            }
+        }
+    }
+
     @Test fun `New brew sits in the middle of the navigation on every destination, and becomes Resume brew while a brew is in progress`() {
         val repository = repository()
         open(repository)
