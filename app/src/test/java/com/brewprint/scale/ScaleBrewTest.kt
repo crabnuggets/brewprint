@@ -234,6 +234,22 @@ class ScaleBrewTest {
         assertEquals(1, timer.step)
     }
 
+    @Test fun `lifting the dripper before the bloom settles follows the clock until it is back, then guides again`() {
+        startBrew()
+        feed(7000, flow = 5.0, to = 40.5)
+        // Lifted to swirl before a second of stillness, so the last steady reading is still the zero before the pour.
+        feed(300, flow = -1000.0, to = -80.0)
+        feed(1500)
+        assertFalse(timer.byWeight)
+        assertEquals("Dripper off", brew.live.value.following)
+        // Putting it back overshoots, then settles on the water already poured.
+        feed(300, flow = 1000.0, to = 50.0)
+        feed(1500, to = 40.6)
+        assertTrue(timer.byWeight)
+        assertNull(brew.live.value.following)
+        assertEquals(40.6, draft.scale!!.reached[0]!!, 0.01)
+    }
+
     @Test fun `a lost scale follows the clock and resumes only if its reading still fits`() {
         startBrew()
         feed(1000, flow = 5.0, to = 30.0)
@@ -438,5 +454,25 @@ class ScaleBrewTest {
         assertNotNull(draft.scale!!.liftSeconds)
         assertNull(draft.scale!!.water)
         assertTrue(timer.byWeight)
+    }
+
+    @Test fun `a swirl after the last pour is not a lift, and water is recorded once the dripper is back`() {
+        startBrew()
+        feed(7000, flow = 5.0, to = 40.5)
+        feed(1500)
+        feed(21000)
+        feed(13000, flow = 5.0, to = 100.8)
+        assertEquals(TimerPhase.DRAWDOWN, TimerNow(recipe, timer, now).phase)
+        // Lifted to swirl before the water settled, then put back with an overshoot.
+        feed(300, flow = -1000.0, to = 30.0)
+        feed(200, flow = 1000.0, to = 112.0)
+        feed(1500, to = 100.8)
+        assertNull(draft.scale!!.liftSeconds)
+        assertEquals(100.8, draft.scale!!.water!!, 0.01)
+        // Lifting it off for good is still a lift.
+        feed(300, flow = -1000.0, to = 0.0)
+        feed(1500)
+        assertEquals((now - timer.startedAt) / 1000.0 - 1.5, draft.scale!!.liftSeconds!!.toDouble(), 1.0)
+        assertEquals(100.8, draft.scale!!.water!!, 0.01)
     }
 }

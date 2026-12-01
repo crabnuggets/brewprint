@@ -214,7 +214,9 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
                 return
             }
             dripperOff -> {
-                if (last != null && quiet && abs(grams - last) <= RETURN_GRAMS) { dripperOff = false; detect = false; guide(now) }
+                // Water only accumulates, so the dripper is back once a steady reading is no lower than before the lift.
+                // The last steady reading can predate water poured since, when the dripper came off before it settled.
+                if (last != null && quiet && grams >= last - RETURN_GRAMS) { dripperOff = false; detect = false; guide(now) }
                 return
             }
             dropped -> {
@@ -263,8 +265,10 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
                     }
                 } else aboveSince = null
             }
-            TimerPhase.DRAWDOWN -> if (quiet && data.water == null && data.liftSeconds == null) {
-                save { it.copy(water = grams, reached = it.reached.with(recipe.pulses.lastIndex, grams)) }
+            TimerPhase.DRAWDOWN -> if (quiet) {
+                // A steady reading back near the highest one means the dripper is on again: that fall was a swirl, not a lift.
+                if (data.liftSeconds != null) save { it.copy(liftSeconds = null) }
+                else if (data.water == null) save { it.copy(water = grams, reached = it.reached.with(recipe.pulses.lastIndex, grams)) }
             }
             else -> {}
         }
