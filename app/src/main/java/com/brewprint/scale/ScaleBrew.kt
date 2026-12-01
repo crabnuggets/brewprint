@@ -201,7 +201,8 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
             detect = false
         }
         if (view.paused) detect = false
-        high = maxOf(high, grams)
+        // In drawdown only a steady reading raises the peak, so putting the dripper back with a bump cannot make it read as off.
+        if (view.phase != TimerPhase.DRAWDOWN || quiet) high = maxOf(high, grams)
         val last = steady
         // Water only accumulates, so in drawdown the dripper coming off shows as a fall from the highest reading,
         // even before the water has settled.
@@ -214,7 +215,9 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
                 return
             }
             dripperOff -> {
-                if (last != null && quiet && abs(grams - last) <= RETURN_GRAMS) { dripperOff = false; detect = false; guide(now) }
+                // Water only accumulates, so the dripper is back once a steady reading is no lower than before the lift.
+                // The last steady reading can predate water poured since, when the dripper came off before it settled.
+                if (last != null && quiet && grams >= last - RETURN_GRAMS) { dripperOff = false; detect = false; guide(now) }
                 return
             }
             dropped -> {
@@ -263,8 +266,10 @@ class ScaleBrew(private val repository: BrewRepository, private val send: (ByteA
                     }
                 } else aboveSince = null
             }
-            TimerPhase.DRAWDOWN -> if (quiet && data.water == null && data.liftSeconds == null) {
-                save { it.copy(water = grams, reached = it.reached.with(recipe.pulses.lastIndex, grams)) }
+            TimerPhase.DRAWDOWN -> if (quiet) {
+                // A steady reading back near the highest one means the dripper is on again: that fall was a swirl, not a lift.
+                if (data.liftSeconds != null) save { it.copy(liftSeconds = null) }
+                else if (data.water == null) save { it.copy(water = grams, reached = it.reached.with(recipe.pulses.lastIndex, grams)) }
             }
             else -> {}
         }
