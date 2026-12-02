@@ -58,6 +58,14 @@ class ScaleTest {
         assertEquals(first[7], second[6])
     }
 
+    @Test fun `power off is the write command 0x0B with an empty payload`() {
+        val (first, second) = ScaleProtocol.powerOffFrames()
+        val body = byteArrayOf(0xA5.toByte(), 0x5A, 0x03, 0x0B, 0x00, 0x00)
+        val crc = ScaleProtocol.crc(body)
+        assertArrayEquals(body + byteArrayOf((crc shr 8).toByte(), crc.toByte()), first)
+        assertArrayEquals(body + byteArrayOf(crc.toByte(), (crc shr 8).toByte()), second)
+    }
+
     @Test fun `a weighed dose rescales the pulses to keep the ratio`() {
         val scaled = recipe.scaledTo(15.23)
         assertEquals(15.2, scaled.dose, 0.0)

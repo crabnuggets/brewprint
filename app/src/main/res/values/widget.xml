@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scale widget, in Monochrome. The launcher draws it, so it follows the phone's appearance, not the app's. -->
+<resources>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_hair">#E0E1E7</color>
+    <color name="widget_on">#121316</color>
+    <color name="widget_inverse">#FFFFFF</color>
+    <color name="widget_dim">#595B66</color>
+    <color name="widget_soft">#ECECF1</color>
+    <dimen name="widget_radius">24dp</dimen>
+</resources>

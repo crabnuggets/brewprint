@@ -13,6 +13,10 @@
     <!-- The coffee scale. The companion device picker finds it, so no scan permission is needed. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- The scale widget: Android reports a paired scale coming on, and Brewprint may then connect from the background. -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
@@ -48,6 +52,33 @@
         <receiver
             android:name=".update.UpdateReceiver"
             android:exported="false" />
+        <!-- The 2x2 scale widget. Its buttons and the "Scale connection" notification go to ScaleWidgetReceiver. -->
+        <receiver
+            android:name=".widget.ScaleWidget"
+            android:exported="true"
+            android:label="Scale">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scale_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ScaleWidgetReceiver"
+            android:exported="false" />
+        <service
+            android:name=".scale.ScaleHoldService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".scale.ScalePresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
         <!-- The server's "drafts changed" message. Firebase gets no token until "Drafts from Claude" is turned on. -->
         <service
             android:name=".cloud.DraftMessagingService"

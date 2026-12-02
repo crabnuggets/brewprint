@@ -31,10 +31,13 @@ fun AppState.scaleToSwitchTo(on: Set<String>): PairedScale? =
 /**
  * The paired scales to stay connected to. A running scale brew holds only its own scale, so listening for the others
  * takes no radio time from it. Otherwise, with the app on screen, every paired scale, so the app knows which are on.
+ * With the app closed, the scale widget's [widget] hold: every paired scale while it waits for one to come on, then the
+ * scale in use.
  */
-fun AppState.scalesToHold(appOpen: Boolean, now: Long): List<PairedScale> = when {
+fun AppState.scalesToHold(appOpen: Boolean, now: Long, widget: WidgetHold? = null): List<PairedScale> = when {
     scaleBrewRunning(now) -> listOfNotNull(scale)
-    appOpen -> pairedScales
+    appOpen || widget == WidgetHold.WAITING -> pairedScales
+    widget == WidgetHold.HOLDING -> listOfNotNull(scale)
     else -> emptyList()
 }
 
@@ -166,8 +169,14 @@ object ScaleProtocol {
      * Tare, written twice: the protocol does not state the CRC's byte order, and the scale drops a frame
      * whose CRC fails, so exactly one of these is applied.
      */
-    fun tareFrames(): List<ByteArray> {
-        val body = byteArrayOf(0xA5.toByte(), 0x5A, 0x03, 0x0D, 0x00, 0x00)
+    fun tareFrames(): List<ByteArray> = writeFrames(0x0D)
+
+    /** Power off, which the protocol says puts the scale to sleep or shuts it down. Written twice, as [tareFrames] is. */
+    fun powerOffFrames(): List<ByteArray> = writeFrames(0x0B)
+
+    /** A write command with no payload, once with each CRC byte order. */
+    private fun writeFrames(command: Int): List<ByteArray> {
+        val body = byteArrayOf(0xA5.toByte(), 0x5A, 0x03, command.toByte(), 0x00, 0x00)
         val crc = crc(body)
         return listOf(body + byteArrayOf((crc shr 8).toByte(), crc.toByte()), body + byteArrayOf(crc.toByte(), (crc shr 8).toByte()))
     }
