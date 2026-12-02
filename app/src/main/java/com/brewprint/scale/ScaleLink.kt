@@ -28,6 +28,7 @@ import com.brewprint.data.scaleBrewRunning
 import com.brewprint.data.scalesToHold
 import com.brewprint.data.scaleToSwitchTo
 import com.brewprint.timer.BrewTimerService
+import com.brewprint.widget.ScaleWidget
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,8 +58,8 @@ private const val PACKET_MILLIS = 2_000L
 /**
  * The Bluetooth connections to the paired scales. While the app is on screen every paired scale is connected, so the
  * app knows which are on; the scale in use is the one whose readings and commands count. A running scale brew holds
- * only its own scale, with the app on screen or in the background. Everything else is released, so the TIMEMORE app
- * can use the scales. Everything runs on the main thread.
+ * only its own scale, with the app on screen or in the background, and the scale widget holds scales as [WidgetScale]
+ * says. Everything else is released, so the TIMEMORE app can use the scales. Everything runs on the main thread.
  */
 @SuppressLint("MissingPermission") // Every Bluetooth call happens after allowed() is checked in sync().
 object ScaleLink {
@@ -127,6 +128,8 @@ object ScaleLink {
         val app = context.applicationContext
         this.app = app
         if (log == null) log = ScaleLog.get(app)
+        ScaleWidget.watch(app)
+        WidgetScale.observe(app)
         val state = BrewRepository.get(app).state.value
         val inUse = state.scale
         val now = System.currentTimeMillis()
@@ -134,7 +137,7 @@ object ScaleLink {
         // The reader exists before any early return, so the watchdog can fall back to the clock and Bluetooth turning on is heard.
         if (inUse != null) brew(app)
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled && allowed(app) }
-        val wanted = if (adapter == null) emptyList() else state.scalesToHold(BrewTimerService.appOpen, now).map { it.address }
+        val wanted = if (adapter == null) emptyList() else state.scalesToHold(BrewTimerService.appOpen, now, WidgetScale.hold.value).map { it.address }
         var changed = false
         links.keys.filter { it !in wanted }.forEach { close(it); changed = true }
         wanted.filter { it !in links }.forEach { address ->
@@ -185,7 +188,12 @@ object ScaleLink {
 
     private fun publish() {
         mutableStatus.value = links.values.associate { it.address to ScaleStatus(it.ready, it.battery) }
+        // Posted, since the widget's hold may change which scales to hold, and so call sync, which publishes.
+        handler.post(WidgetScale::statusChanged)
     }
+
+    /** Sends the scale in use the protocol's power off. */
+    fun powerOff() = ScaleProtocol.powerOffFrames().forEach(::write)
 
     /** With the scale in use off and another paired scale on, the app uses that one, with no question. */
     private fun choose() {
@@ -250,6 +258,7 @@ object ScaleLink {
                     handler.postDelayed(silence, SILENCE_MILLIS)
                     timing.add(now, System.currentTimeMillis())
                     brew.reading(now, frame.grams, frame.flow, frame.overload)
+                    if (!frame.overload) WidgetScale.reading(frame.grams, now)
                 }
                 is ScaleProtocol.Battery -> {
                     link.battery = frame.percent

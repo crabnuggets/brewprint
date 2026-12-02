@@ -25,7 +25,11 @@ import com.brewprint.data.Appearance
 import com.brewprint.timer.BrewTimerService
 import com.brewprint.update.Updater
 import com.brewprint.timer.EXTRA_OPEN_DRAFT
+import com.brewprint.scale.ScaleHoldService
 import com.brewprint.scale.ScaleLink
+import com.brewprint.scale.WidgetScale
+import com.brewprint.widget.EXTRA_OPEN_SCALE
+import com.brewprint.widget.EXTRA_OPEN_SETTINGS
 import com.brewprint.scale.TARE_MILLIS
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +41,9 @@ import com.brewprint.ui.ScaleUi
 class MainActivity : ComponentActivity() {
     /** Counts requests from the live notification to show the brew in progress. */
     private var openDraft by mutableIntStateOf(0)
+    /** Counts requests from the scale widget to show the Scale screen, and Settings for pairing a scale. */
+    private var openScale by mutableIntStateOf(0)
+    private var openSettings by mutableIntStateOf(0)
     /** The draft a notification from Claude asked to review. */
     private var review by mutableStateOf<ReviewRequest?>(null)
     private val handler = Handler(Looper.getMainLooper())
@@ -48,7 +55,9 @@ class MainActivity : ComponentActivity() {
         CloudSync.start(applicationContext)
         Updater.start(applicationContext, repository.state.value.betaReleases)
         DraftNotifications.createChannel(applicationContext)
+        ScaleHoldService.createChannel(applicationContext)
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_DRAFT, false)) openDraft++
+        if (savedInstanceState == null) widgetFrom(intent)
         if (savedInstanceState == null) reviewFrom(intent)
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
@@ -68,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 brew.tare(System.currentTimeMillis())
                 handler.postDelayed({ brew.expireTare(System.currentTimeMillis()) }, TARE_MILLIS + 50)
             }) {
-                BrewprintTheme(state.appearance, state.experiments.theme) { BrewprintApp(state, repository, openDraft, review) }
+                BrewprintTheme(state.appearance, state.experiments.theme) { BrewprintApp(state, repository, openDraft, review, openScale, openSettings) }
             }
         }
     }
@@ -77,6 +86,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_DRAFT, false)) openDraft++
         reviewFrom(intent)
+        widgetFrom(intent)
+    }
+
+    private fun widgetFrom(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_SCALE, false)) openScale++
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings++
     }
 
     private fun reviewFrom(intent: Intent) {
@@ -89,6 +104,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         BrewTimerService.appOpen = true
         DraftNotifications.appVisible = true
+        // The app holds the scales itself while it is on screen, so the widget's hold and its notification end.
+        WidgetScale.appOpened(this)
         BrewTimerService.clearFinished(this)
         BrewTimerService.sync(this)
         ScaleLink.sync(this)
@@ -103,6 +120,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         BrewTimerService.appOpen = false
         DraftNotifications.appVisible = false
+        WidgetScale.appLeaving(this)
         ScaleLink.sync(this)
         super.onStop()
     }

@@ -64,7 +64,7 @@ private fun screenDepth(screen: String) = when (screen) {
 data class ReviewRequest(val kind: String, val id: String, val number: Int)
 
 @Composable
-fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: Int = 0, reviewRequest: ReviewRequest? = null) {
+fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: Int = 0, reviewRequest: ReviewRequest? = null, openScaleRequest: Int = 0, openSettingsRequest: Int = 0) {
     var tab by rememberSaveable { mutableStateOf("Brew") }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
     // The Scale screen opens over the screen it came from, which stays as it was: its scroll, its open item, its unsaved edits.
@@ -151,6 +151,9 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // An editor beneath keeps its text but lets go of the keyboard, which would otherwise cover the Scale screen.
     fun openScale() { focus.clearFocus(); beneath[0] = chrome.navShown; beneath[1] = chrome.footerSpace; scaleOpen = true }
     fun closeScale() { scaleOpen = false; chrome.navShown = beneath[0] as Boolean; chrome.footerSpace = beneath[1] as androidx.compose.ui.unit.Dp }
+    // The scale widget and its notification open the Scale screen over whatever is showing, or Settings to pair a scale.
+    LaunchedEffect(openScaleRequest) { if (openScaleRequest > 0 && state.scale != null && !scaleOpen) openScale() }
+    LaunchedEffect(openSettingsRequest) { if (openSettingsRequest > 0) { scaleOpen = false; route = null; tab = "Settings" } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // A deleted brew is hidden at once and removed from storage only when the Undo window ends.

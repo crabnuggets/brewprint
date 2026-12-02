@@ -52,6 +52,14 @@ The [scale boards](bt-scale/index.html) were accepted by the owner on 2026-11-18
 | [Pairing to the first pour](bt-scale/s1.png) | Pairing offer, dose, armed, pour with live curve |
 | [Waits, a lost scale, finishing, the record](bt-scale/s2.png) | Wait, scale lost, drawdown, Finish brew review, saved record |
 
+## Scale widget
+
+The [scale widget board](scale-widget/index.html) shows the 2x2 home screen widget for weighing, taring and turning the scale off, with its notification and every state. The owner accepted it on 2026-12-02, and it was then revised through council review. It is hand-written HTML rendered to PNG, in the style of the draft notifications board. Behavior is defined in [UX journeys](../../ux.md#scale-widget), which supersedes the board where they differ.
+
+| Reference | Screens |
+| --- | --- |
+| [Scale widget](scale-widget/w1.png) | The widget on the home screen, the "Scale connection" notification, and fourteen states, including the compact and narrowest layouts and dark appearance |
+
 ## v2 polish (proposed)
 
 The [v2 polish boards](v2-polish/index.html) are **proposed, awaiting the owner's review**. They refine contrast, buttons, scrolling chrome, the brew sheet chart, Finish brew, and the brew record's timing table, in light and dark. They are hand-written HTML rendered to PNG at 412 dp phone width, with a 360 dp check for the timing table. Behavior is defined in [UI design direction](../../ui-design.md) and [UX journeys](../../ux.md), which supersede the boards where they differ. Motion is described on board 2 and is reviewed in the app.

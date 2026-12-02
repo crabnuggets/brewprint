@@ -271,6 +271,9 @@ internal fun ScaleScreen(scale: PairedScale, live: ScaleLive, brewing: Boolean, 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { allowed = allowedCheck(context); ScaleLink.sync(context) }
     androidx.activity.compose.BackHandler(LocalScreenActive.current) { onClose() }
     KeepScreenOn(true)
+    // Leaving Brewprint from here hands the scale to a placed widget, so weighing goes on.
+    DisposableEffect(Unit) { com.brewprint.scale.WidgetScale.weighing = true; onDispose { com.brewprint.scale.WidgetScale.weighing = false } }
+    WidgetNotificationsOffer()
     val grams = live.grams?.takeIf { allowed && live.connected && !live.silent }
     Page("Scale", onClose, actions = {
         if (chip != null) chip(allowed && live.connected, grams != null) else ScaleChip(scale.name, allowed && live.connected, reading = grams != null)
@@ -324,6 +327,24 @@ internal fun ScaleScreen(scale: PairedScale, live: ScaleLive, brewing: Boolean, 
                 else -> { tile(Icons.Outlined.Scale); message("No scale reading", "Check that the scale is on, nearby, and not overloaded. Its reading comes back here.") }
             }
         }
+    }
+}
+
+/**
+ * From Android 13, the first time the Scale screen opens while a scale widget is placed, asks once for the notification
+ * permission: the widget connects by itself only while its connection notification can show.
+ */
+@Composable
+private fun WidgetNotificationsOffer() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val prompt = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("scale-widget", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notifications-asked", false) || !com.brewprint.scale.WidgetScale.placed(context)) return@LaunchedEffect
+        if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
+        prefs.edit().putBoolean("notifications-asked", true).apply()
+        prompt.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 

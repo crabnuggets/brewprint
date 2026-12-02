@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The scale widget on a short or narrow cell, or with large text: no name, and the power button beside the action. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="6dp">
+
+    <include layout="@layout/widget_scale_body" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_button"
+            style="@style/WidgetButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/widget_power"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_button_soft"
+            android:contentDescription="Turn off scale"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/widget_power_icon"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:padding="8dp"
+                android:src="@drawable/ic_power"
+                android:tint="@color/widget_on" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>
