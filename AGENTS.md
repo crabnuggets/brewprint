@@ -18,4 +18,4 @@ Every PR needs exactly one label: `release: fix`, `release: feature` or `release
 
 ### UI work
 
-Before implementing or reviewing UI, read `docs/ui-design.md`, `docs/ux.md`, and `docs/design/mockups/README.md`. Visually inspect the relevant mockup PNGs linked there.
+Design comes first. A UI change starts as a change to the Brewprint design canvas, is accepted by the owner there, and is then implemented to match it. Before designing, implementing or reviewing UI, read `docs/design/README.md`, `docs/ui-design.md` and `docs/ux.md`, and open the relevant canvas pages listed in `docs/design/README.md`.
