@@ -2,7 +2,7 @@
 
 This document records the owner's visual and interaction preferences for Brewprint. It is a working design brief, with confirmed preferences separated from proposals and open questions.
 
-Use the vocabulary in [the glossary](../GLOSSARY.md) and the journeys in [the UX draft](ux.md). The UX draft describes proposed behavior; this brief adds the visual direction. Typography option A has been selected. The owner accepted the [v1 mockups](design/mockups/README.md) as a rough visual reference. Use them as the appearance baseline while adapting layouts for implementation and accessibility.
+Use the vocabulary in [the glossary](../GLOSSARY.md) and the journeys in [the UX draft](ux.md). The UX draft describes proposed behavior; this brief adds the visual direction. Typography option A has been selected. The app's appearance is drawn in the [Brewprint design canvas](design/README.md), which is the reference for how every screen looks and moves. Design changes there first, then implement them.
 
 ## Confirmed direction
 
@@ -28,7 +28,7 @@ Use the vocabulary in [the glossary](../GLOSSARY.md) and the journeys in [the UX
 
 ## Drafts from Claude
 
-Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill (#FBF1EC; #2A1E19 in dark appearance), a 1.5 dp dashed clay line, and a clay spark and heading, "Tasting notes from Claude" (#9A4428, 5.9:1 on the fill; #E8957A, 6.9:1, in dark appearance). The dashed line means "not saved yet"; the stack of several brews' notes draws solid cards instead (see [Lists and gestures](#lists-and-gestures)). The owner accepted this on 2026-11-30 ([boards](design/mockups/README.md#tasting-notes-from-claude)).
+Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill (#FBF1EC; #2A1E19 in dark appearance), a 1.5 dp dashed clay line, and a clay spark and heading, "Tasting notes from Claude" (#9A4428, 5.9:1 on the fill; #E8957A, 6.9:1, in dark appearance). The dashed line means "not saved yet"; the stack of several brews' notes draws solid cards instead (see [Lists and gestures](#lists-and-gestures)). The owner accepted this on 2026-11-30 ([Tasting notes page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-notes)).
 
 - Clay is for Claude's unsaved tasting notes only. It never fills a button, so it stays apart from the red of deleting and discarding.
 - "Review notes" always carries the spark, and always sits inside the box with the draft it opens. It is the usual filled primary button.
@@ -40,7 +40,7 @@ Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill
 - **Any of several.** Separate softly rounded blocks in even columns, soft gray when off and filled when on, with no tick or outline: one row for up to four choices, three columns for more.
 - **Narrow screens and large text.** When the screen's width divided by the text scale is under 300 dp, segments stack in one column and blocks use two columns.
 
-The tasting journal uses both; the owner accepted them on 2026-11-24 (page 10 of the design canvas).
+The tasting journal uses both; the owner accepted them on 2026-11-24 ([Tasting notes page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-notes)).
 
 ## Scale chip
 
@@ -73,7 +73,7 @@ While a row is swiped, the action behind it shows on soft gray. Once the swipe p
 
 ## Motion
 
-Motion should feel calm and continuous rather than snappy: about 250–400 ms with a gentle ease-out, and nothing that bounces.
+Motion should feel calm and continuous rather than snappy: about 250–400 ms with a gentle ease-out, and nothing that bounces. The canvas's [Motion page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-motion) demonstrates every animation the app has, with its exact durations, delays and easing; small feedback, such as a press or a swipe arming, runs shorter, at 120–140 ms.
 
 - **Screens.** Opening a screen slides it in a short distance while it fades in; Back reverses it. Switching destinations cross-fades. The Library's own screens (a section, an item, its editor) move the same way. A screen on its way out keeps what it showed: starting a brew does not add "Brew in progress" to the Brew screen as it fades. Its first frame already sits below its header. The navigation, with its brew action, slides away with the screen it belongs to, and the action keeps its icon as it goes.
 - **Focus card.** On each step change, the state word, labels, and large numbers swap with a short blur cross-fade, for example "On scale" to "Time left" when a pour ends. It starts on the same step change as the vibration and sound, so they land together. Numbers that count within a step, brew time and time left, change in place with fixed-width digits; only the bars move continuously, so the card has one moving thing between steps.
@@ -105,7 +105,7 @@ Exact palette values, any limited accent colors, typefaces, corner radii, and th
 
 ## Experimental: blueprint theme
 
-Settings → Experimental → Theme offers "Blueprint" beside the default "Monochrome". It follows the [revised Redline board](design/mockups/v3-blueprint/b2.png), and is an opt-in experiment: the confirmed direction above, including "Avoid a coffee or cafe theme" and the monochrome palette, still describes the default theme. Both themes keep the same behavior, content, order, and accessibility; a theme may change color, type, shape, decoration, and motion. A screen never shows a value, a line, or an action in one theme that it leaves out in the other, and never in a different order.
+Settings → Experimental → Theme offers "Blueprint" beside the default "Monochrome". Its tokens and substitutions are on the canvas's [Theme guide](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-themes). It is an opt-in experiment: the confirmed direction above, including "Avoid a coffee or cafe theme" and the monochrome palette, still describes the default theme. Both themes keep the same behavior, content, order, and accessibility; a theme may change color, type, shape, decoration, and motion. A screen never shows a value, a line, or an action in one theme that it leaves out in the other, and never in a different order.
 
 - **Paper and type.** Graphite on vellum with an 8 dp grid, heavier every 40 dp. App text is set in Overpass. The user's own words (tasting notes, "Next time") are set in Kalam, like pencil. Cards have 6 dp corners and buttons 10 dp.
 - **Red pencil.** One accent, used only for what to act on now or what to change next time: the grams to pour to, the target line on the live curve, and "Next time". Late starts in the timing table stay graphite; they are a record, not a task.
@@ -113,7 +113,7 @@ Settings → Experimental → Theme offers "Blueprint" beside the default "Monoc
 - **Drafting lines.** A heavy border whose lines run a few dp past each corner, light rules between cells, and a double rule under headings and before the revision row.
 - **Cafe touch.** A strip of drafting tape on the latest brew and on the record's tasting notes. Decorative only.
 
-The board's ring and arrow from "Next time" to a setting are not drawn: the app cannot tell which setting a note is about.
+No ring or arrow is drawn from "Next time" to a setting: the app cannot tell which setting a note is about.
 
 ## Grinder setting dial
 

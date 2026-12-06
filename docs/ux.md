@@ -141,7 +141,7 @@ These numbers demonstrate the UI and calculations; they are not a recommended re
 
 ### Brew timer
 
-The brew sheet offers "Start timer" and "Finish without timing". The timer is optional; an untimed brew works as before. See the [brew timer mockups](design/mockups/brew-timer/index.html) for appearance.
+The brew sheet offers "Start timer" and "Finish without timing". The timer is optional; an untimed brew works as before. See the [Brew timer page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-timer) for appearance.
 
 - **Recipe details.** Setup shows the recipe's grind size beside the grind setting, and its style, ice and water temperature with its numbers. The brew sheet lists the details in a line above the pours and each pour's step note. During a pour or the wait after it, the focus card shows that pulse's note. At drawdown it shows the last pulse's note, the target finish time, and the preparation notes behind "Preparation notes". Finish brew shows the target beside the total, and the record lists every detail under Preparation, with the source to open. The live notification stays as it is.
 - **Steps.** A step is a pour or a wait. The timer moves through the recipe's steps on schedule. A zero wait starts the next pour immediately. After the last pour the sheet shows "Drawdown" and brew time keeps counting until "Finish brew".
@@ -178,7 +178,7 @@ The target device is ColorOS 16, which shows the Live Update as a capsule in the
 
 ## Brewing with a scale
 
-A TIMEMORE Dot (the "Black Mirror" open protocol) can guide a timed brew. The scale is optional: without one, or with "Brew without the scale", every screen works as described above. See the [scale mockups](design/mockups/bt-scale/index.html#s1) for appearance.
+A TIMEMORE Dot (the "Black Mirror" open protocol) can guide a timed brew. The scale is optional: without one, or with "Brew without the scale", every screen works as described above. See the [New brew](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-newbrew) and [Brew timer](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-timer) pages for appearance.
 
 ### Pairing and connection
 
@@ -199,7 +199,7 @@ The "Scale" card on Brew opens the Scale screen, for weighing beans or anything 
 
 ### Scale widget
 
-A 2x2 home screen widget weighs without opening the app. It shows the scale in use: its name, one large reading to 0.1 g, "Tare", and, when it fits, a power button. Tapping the widget's body opens the Scale screen, or Brewprint when no scale is paired. See the [scale widget board](design/mockups/scale-widget/index.html).
+A 2x2 home screen widget weighs without opening the app. It shows the scale in use: its name, one large reading to 0.1 g, "Tare", and, when it fits, a power button. Tapping the widget's body opens the Scale screen, or Brewprint when no scale is paired. See the [Scale page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-scale) for appearance.
 
 - **Wake on scale.** From Android 12, while a widget is on the home screen, Android tells Brewprint when a paired scale comes on, and the widget connects to it with no tap. Android does the watching; Brewprint does not run while it waits. The widget does this only while Brewprint can show the connection notification; with notifications turned off, it offers "Connect" instead. From Android 13, Brewprint asks for the notification permission once, the first time the Scale screen opens while a widget is placed.
 - **Connect.** "Not connected" with "Connect" connects on every Android version. If no paired scale is on, the widget shows "Turn the scale on" with "Cancel", and gives up after 3 minutes. As in the app, the scale in use is kept when it is on; otherwise the first paired scale that comes on becomes the scale in use.
