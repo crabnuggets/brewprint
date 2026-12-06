@@ -11,8 +11,9 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
- * What happened on the scale's Bluetooth link, kept in the app's own files. Some phones keep only the last seconds of
- * Android's log, so the lines that show where a slow weight comes from are kept here for "Export data". Once [file]
+ * What happened on the scale's Bluetooth link, and when the server's "drafts changed" messages arrived, kept in the
+ * app's own files. Some phones keep only the last seconds of Android's log, so the lines that show where a slow weight
+ * or a missing draft notification comes from are kept here for "Export data". Once [file]
  * passes [limit] bytes it becomes the older half and a new one starts, so at most about twice [limit] is kept.
  */
 class ScaleLog(

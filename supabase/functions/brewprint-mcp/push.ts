@@ -106,6 +106,8 @@ export async function notifyDraftsChanged(userId: string, devices: Devices, mess
     results.forEach((result) => {
       if (result.status === "rejected") console.warn("Couldn't tell a phone about drafts:", result.reason);
     });
+    const told = results.filter((result) => result.status === "fulfilled" && result.value).length;
+    console.log(`Told ${told} of ${tokens.length} phones that drafts changed`);
     if (gone.length) await devices.forget(userId, gone);
   } catch (error) {
     console.warn("Couldn't tell phones about drafts:", error);

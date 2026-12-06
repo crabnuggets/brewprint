@@ -116,14 +116,31 @@ function phones(tokens: string[] | Error) {
   return { forgotten, devices };
 }
 
+/** Runs [action], returning what it wrote with console.log. */
+async function logged(action: () => Promise<void>): Promise<string[]> {
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => lines.push(args.join(" "));
+  try {
+    await action();
+  } finally {
+    console.log = log;
+  }
+  return lines;
+}
+
 Deno.test("every phone hears, and phones Firebase forgot are forgotten here", async () => {
   const { requests, fetcher } = google((token) =>
     token === "old" ? new Response("UNREGISTERED", { status: 404 }) : Response.json({})
   );
   const { forgotten, devices } = phones(["phone-a", "old", "phone-b"]);
-  await notifyDraftsChanged("user-1", devices, new Messenger(account, fetcher, () => 1795400000000));
+  const lines = await logged(() =>
+    notifyDraftsChanged("user-1", devices, new Messenger(account, fetcher, () => 1795400000000))
+  );
   assertEquals(requests.filter((it) => it.url.includes("fcm")).length, 3);
   assertEquals(forgotten, [["old"]]);
+  // The function's log shows each time phones were told, since Firebase accepting a message says nothing on its own.
+  assertEquals(lines, ["Told 2 of 3 phones that drafts changed"]);
 });
 
 Deno.test("telling phones never fails the draft", async () => {
