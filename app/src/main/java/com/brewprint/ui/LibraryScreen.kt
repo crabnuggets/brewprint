@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -559,7 +557,6 @@ private fun RowScope.GrinderRowContent(grinder: Grinder, isDefault: Boolean) {
 }
 
 private const val ARCHIVE_REACH = .3f
-private const val DELETE_REACH = .65f
 
 /**
  * What a Library swipe did, kept as data so its Undo is offered again if the screen is recreated.
@@ -620,7 +617,13 @@ private fun SwipeRow(onOpen: () -> Unit, short: SwipeAction, onDelete: () -> Uni
     // Every action comes from one whole gesture: a new drag stops any spring back and starts from rest.
     var settling by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun settle() { settling = scope.launch { animate(offset, 0f, animationSpec = androidx.compose.animation.core.tween(250)) { value, _ -> offset = value } } }
-    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).onSizeChanged { width = it.width }) {
+    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).onSizeChanged { width = it.width }
+        // Only letting go acts; a cancelled drag, such as one the system's back gesture takes over, springs back.
+        .rowSwipe(LocalPageScroll.current,
+            onStart = { settling?.cancel(); offset = 0f },
+            onDrag = { delta -> offset = (offset + delta).coerceIn(-width.toFloat(), 0f) },
+            onEnd = { when (stageAt(offset)) { 2 -> deleteAction(); 1 -> shortAction.act() }; settle() },
+            onCancel = ::settle)) {
         Row(Modifier.matchParentSize().background(fill).padding(horizontal = 22.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (offset < 0f) {
                 Text(if (deleting) "Delete" else short.label, color = ink, style = MaterialTheme.typography.labelLarge)
@@ -630,14 +633,6 @@ private fun SwipeRow(onOpen: () -> Unit, short: SwipeAction, onDelete: () -> Uni
         }
         LibraryCard(onOpen, Modifier
             .offset { IntOffset(offset.roundToInt(), 0) }
-            // Only letting go acts; a cancelled drag, such as one the system's back gesture takes over, springs back.
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { when (stageAt(offset)) { 2 -> deleteAction(); 1 -> shortAction.act() }; settle() },
-                    onDragStart = { settling?.cancel(); offset = 0f },
-                    onDragCancel = ::settle,
-                ) { change, delta -> change.consume(); offset = (offset + delta).coerceIn(-width.toFloat(), 0f) }
-            }
             .semantics { customActions = listOf(CustomAccessibilityAction(short.label) { short.act(); true }, CustomAccessibilityAction("Delete") { onDelete(); true }) },
             content = content)
     }

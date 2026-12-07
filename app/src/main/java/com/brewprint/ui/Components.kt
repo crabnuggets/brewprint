@@ -281,7 +281,9 @@ fun Page(title: String, back: (() -> Unit)? = null, actions: @Composable RowScop
                     val space = measurable.measure(constraints.copy(minHeight = headerHeight, maxHeight = headerHeight))
                     layout(space.width, space.height) { space.place(0, 0) }
                 })
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
+                CompositionLocalProvider(LocalPageScroll provides scroll) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
+                }
                 Spacer(Modifier.height(chrome.navSpace))
             }
         }

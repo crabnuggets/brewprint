@@ -107,6 +107,16 @@ class DeleteBeansJourneyTest {
         compose.runOnIdle { assertEquals(listOf(kii, gesha), repository.state.value.beans) }
     }
 
+    @Test fun `a slanted drag over a beans row is left to the scroll`() {
+        val repository = repository(kii, gesha)
+        show(repository)
+        compose.openLibrarySection("beans")
+        compose.onNodeWithText("Kii").performTouchInput { swipe(Offset(width - 4f, centerY), Offset(width * .05f, centerY - width * .5f)) }
+        compose.onNodeWithText("Beans deleted").assertDoesNotExist()
+        compose.onNodeWithText("Beans archived").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(kii, gesha), repository.state.value.beans) }
+    }
+
     @Test fun `a newer swipe takes over the Undo bar`() {
         val repository = repository(kii, gesha)
         show(repository)

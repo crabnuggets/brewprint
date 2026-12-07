@@ -39,6 +39,8 @@ import kotlinx.serialization.json.Json
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -579,40 +581,46 @@ internal fun android.view.View.thresholdHaptic(armed: Boolean) {
     })
 }
 
+/** How far a History row must be swiped right, as a share of its width, for letting go to repeat the brew. */
+private const val REPEAT_REACH = .4f
+
 /**
- * Swipe left deletes (with Undo), swipe right repeats. Screen readers get both as actions on the row.
+ * Swipe left deletes (with Undo) once past [DELETE_REACH] of the row; swipe right repeats once past [REPEAT_REACH]. Only where the
+ * finger lifts counts, not how fast it moved. Screen readers get both as actions on the row.
  * Before the threshold the action shows in soft gray; past it, with a haptic, delete turns red and repeat a solid fill.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryRow(brew: BrewRecord, claudeNotes: Boolean, canRepeat: Boolean,onOpen: () -> Unit, onRepeat: () -> Unit, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = androidx.compose.ui.platform.LocalView.current
-    // Repeat lets the row spring back; that return is not the user pulling back, so it has no haptic.
-    var repeated by remember { mutableStateOf(false) }
-    val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { it * .4f }, confirmValueChange = { value ->
-        when (value) {
-            SwipeToDismissBoxValue.EndToStart -> { onDelete(); true }
-            // Repeat opens a new brew; the row springs back.
-            SwipeToDismissBoxValue.StartToEnd -> { repeated = true; onRepeat(); false }
-            SwipeToDismissBoxValue.Settled -> true
-        }
-    })
-    LaunchedEffect(swipe) {
-        var last = swipe.targetValue
-        snapshotFlow { swipe.targetValue }.collect { target ->
-            if (target != last) {
-                if (target != SwipeToDismissBoxValue.Settled) view.thresholdHaptic(armed = true)
-                else if (!repeated) view.thresholdHaptic(armed = false)
-                repeated = false
-                last = target
-            }
-        }
-    }
-    SwipeToDismissBox(swipe, enableDismissFromStartToEnd = canRepeat, backgroundContent = {
-        val deleting = swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart
-        val repeating = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-        val armed = swipe.targetValue != SwipeToDismissBoxValue.Settled && swipe.targetValue == swipe.dismissDirection
+    val scope = rememberCoroutineScope()
+    var width by remember { mutableIntStateOf(0) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    fun armedAt(at: Float) = width > 0 && (at <= -width * DELETE_REACH || at >= width * REPEAT_REACH)
+    // Haptics follow the finger only: the row springing back after Repeat or a short swipe isn't the user pulling back.
+    var felt by remember { mutableStateOf(false) }
+    val repeatAllowed by rememberUpdatedState(canRepeat)
+    val repeatAction by rememberUpdatedState(onRepeat)
+    val deleteAction by rememberUpdatedState(onDelete)
+    var settling by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun settle() { felt = false; settling = scope.launch { androidx.compose.animation.core.animate(offset, 0f, animationSpec = tween(250)) { value, _ -> offset = value } } }
+    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }
+        .rowSwipe(LocalPageScroll.current,
+            onStart = { settling?.cancel(); offset = 0f; felt = false },
+            onDrag = { delta ->
+                offset = (offset + delta).coerceIn(-width.toFloat(), if (repeatAllowed) width.toFloat() else 0f)
+                val now = armedAt(offset)
+                if (now != felt) { view.thresholdHaptic(armed = now); felt = now }
+            },
+            onEnd = {
+                // Repeat opens a new brew and the row springs back; a deleted row is hidden at once.
+                if (armedAt(offset)) { if (offset < 0f) deleteAction() else repeatAction() }
+                settle()
+            },
+            onCancel = ::settle)) {
+        val deleting = offset < 0f
+        val repeating = offset > 0f
+        val armed = armedAt(offset)
         val fade = tween<androidx.compose.ui.graphics.Color>(120)
         val fill by androidx.compose.animation.animateColorAsState(when {
             armed && deleting -> colors.error
@@ -628,15 +636,15 @@ private fun HistoryRow(brew: BrewRecord, claudeNotes: Boolean, canRepeat: Boolea
         val grow by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.15f else 1f, tween(120), label = "swipe-icon")
         val icon = Modifier.graphicsLayer { scaleX = grow; scaleY = grow }
         Row(
-            Modifier.fillMaxSize().background(fill).padding(horizontal = 22.dp),
+            Modifier.matchParentSize().background(fill).padding(horizontal = 22.dp),
             horizontalArrangement = if (deleting) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.CenterVertically,
         ) {
             if (deleting) { Text("Delete", color = ink, style = MaterialTheme.typography.labelLarge); Spacer(Modifier.width(8.dp)); Icon(Icons.Outlined.Delete, null, icon, tint = ink) }
             if (repeating) { Icon(Icons.Outlined.Repeat, null, icon, tint = ink); Spacer(Modifier.width(8.dp)); Text("Repeat", color = ink, style = MaterialTheme.typography.labelLarge) }
         }
-    }) {
         Row(
-            Modifier.fillMaxWidth().background(colors.surface).clickable(onClickLabel = "Open brew") { onOpen() }
+            Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(offset.roundToInt(), 0) }.background(colors.surface)
+                .clickable(onClickLabel = "Open brew") { onOpen() }
                 .semantics { customActions = listOfNotNull(CustomAccessibilityAction("Repeat") { onRepeat(); true }.takeIf { canRepeat }, CustomAccessibilityAction("Delete") { onDelete(); true }) }
                 .padding(18.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

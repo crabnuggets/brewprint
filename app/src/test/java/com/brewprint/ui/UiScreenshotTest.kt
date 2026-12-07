@@ -121,18 +121,20 @@ class UiScreenshotTest {
         }
         compose.onNode(hasText("History") and isSelectable()).performClick()
         val row = compose.onAllNodesWithText("Ethiopia natural")[0]
+        // The row's whole width: once it slides, its visible part narrows.
+        val w = row.fetchSemanticsNode().size.width.toFloat()
         // Held mid-swipe: short of the threshold, then past it, each way.
-        row.performTouchInput { down(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(-width * .25f, 0f)) }
+        row.performTouchInput { down(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(-w * .25f, 0f)) }
         pair("swipe-delete-before")
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-width * .3f, 0f)) }
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-w * .45f, 0f)) }
         pair("swipe-delete-armed")
         // Pulled back under the threshold before letting go, so nothing is deleted.
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * .55f, 0f)); up() }
-        row.performTouchInput { down(centerLeft + androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(width * .25f, 0f)) }
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(w * .7f, 0f)); up() }
+        row.performTouchInput { down(centerLeft + androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(w * .25f, 0f)) }
         pair("swipe-repeat-before")
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * .3f, 0f)) }
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(w * .3f, 0f)) }
         pair("swipe-repeat-armed")
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-width * .55f, 0f)); up() }
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-w * .55f, 0f)); up() }
         compose.runOnIdle { assertTrue(repository.state.value.draft == null && repository.state.value.brews.size == 3) }
         compose.openLibrarySection("recipes")
         tap("Three-pulse filter")
