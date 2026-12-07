@@ -22,6 +22,7 @@ internal val LocalPageScroll = staticCompositionLocalOf<ScrollableState?> { null
  * left to the page's scroll. A touch landing while [pageScroll] still moves only stops the page. Only where the finger lifts counts,
  * not how fast it moved: [onEnd] runs on lifting it, [onCancel] when the system takes the gesture. Put it on a container that stays still,
  * not on the part that slides, or each move is measured against a row that has already moved.
+ * The callbacks are kept for as long as [pageScroll] is, so they should read changing values through `rememberUpdatedState`.
  */
 internal fun Modifier.rowSwipe(pageScroll: ScrollableState?, onStart: () -> Unit, onDrag: (Float) -> Unit, onEnd: () -> Unit, onCancel: () -> Unit): Modifier =
     pointerInput(pageScroll) {
