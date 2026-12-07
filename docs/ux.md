@@ -52,6 +52,17 @@ For a small grind adjustment, change "Grind setting, ticks" in setup. Saving the
 
 A recipe's page offers "Brew with this recipe", and active beans offer "Brew with these beans", beneath the item's summary. Either opens a new brew's setup with that item chosen and the remembered choices for the rest. Leaving that setup untouched discards it and returns to the item. While a brew is in progress, the action is unavailable, with "A brew is already in progress." and "Resume brew". Archived beans and recipes offer no brew.
 
+### Brews with a recipe or beans
+
+A recipe's page and a beans' page each have a "Brews" section directly under the brew action: the three most recent brews made with that item. An archived item, which has no brew action, shows it under its summary. With no brews the section is hidden. On a recipe's page, "Pours" heads the steps that follow.
+
+- **Rows.** A row leads with what the page doesn't say: the beans on a recipe's page, the recipe on a beans' page. Under it are the day ("Today", "Yesterday", "4 Dec", with the year when it isn't this one), the grind setting, and on beans the days off roast. Two of the rows on the same day add their time ("5 Dec, 15:10"). The written impression follows on one line, cut with an ellipsis; "View tasting notes" when only guided fields or "Next time" are filled; "Notes from Claude to review" while Claude's notes wait; nothing for a brew without notes. A row opens its brew record. It does not swipe.
+- **Ratio.** On a recipe's page and list, a row adds "Ratio 1:15" only when the ratio planned for that brew, to one decimal, differs from the recipe's ratio now. An edited recipe keeps its brews, so this marks the ones made before the change. The measured ratio and the dose are never used. Screen readers hear "Brew ratio 1 to 15".
+- **See all.** With more than three brews, "See all 12" sits in the heading row, as "Bought again" does beside "Batches", and wraps under the heading with large text. Screen readers hear "See all 12 brews". It opens the full list above the item's page: "Brews" in the header, the item's name, and "12 brews" or "1 brew". The list is History's: day headings, the time, the notes line with "Add tasting notes", swipe left to delete with Undo and swipe right to repeat. Back returns to the item. Back from a record opened in the list, or from a repeat left untouched, returns to the list. After its last brew is deleted the list stays open with "No brews left." while Undo is offered.
+- **A batch's brews.** When beans have two or more batches, a batch with at least one brew opens the list of its own brews, titled with the batch's name as the app writes it: "Roasted 16 Nov · 4 brews". Such a row ends in a chevron, with a hairline before its delete button; a batch with no brews keeps the same spacing, so the delete buttons line up. Screen readers hear the row's own text and "current" for the current batch ("Roasted 24 Nov, 12 days ago, bought 27 Nov, 3 brews"), with the action "Open its brews". With one batch the row is plain, and "See all" is that list.
+
+These lists only show and open brews. They hold no statistics, and History has no filters.
+
 ### Beans
 
 Require a name and roaster. Keep these as text fields rather than separate roaster records. Example name: "Ethiopia natural".
@@ -256,7 +267,9 @@ A completed record stores the recipe plan, beans' details, grinder name, and tic
 
 A scale brew's record also shows, in "Timing and water", a measured row (dose, water, ratio), the water curve over a faint line of the plan (rising during each planned pour, flat during each wait) and the total brew water, a shaded flow band along the bottom worked out from the saved readings, ending when the dripper came off and with a gap while the brewer is off the scale, and a "Reached" column with the steady reading after each pulse, or "—" when the scale gave no steady reading before the next pulse's water began. A note under the table says what "—" means. If the next pulse begins before the reading settles, after a late pour's short wait or "Start pulse N", a steady reading still counts until the reading rises 2 g above where that pulse began, or above the last pulse's target if its pour stopped up to 1 g short of it. Water stays on the scale, so a steady reading seen after a gap, within the same wait, still counts. The tasting journal stays first on the record.
 
-History rows show date, beans, recipe, and tick setting. The detail screen includes the grinder name and full saved plan. "Edit brew" permits explicit corrections to the record without editing library items or changing the grinder's current recorded setting. "Delete brew" removes only that record and offers "Undo" for 5 seconds, which restores it. In History, swiping a row left deletes it the same way and swiping right repeats it. A swipe acts only when let go far enough across the row, however fast it was, and a mostly vertical drag always scrolls (see [Lists and gestures](ui-design.md#lists-and-gestures)). Recipes and grinders use archive rather than deletion in this version; beans can be deleted.
+History rows show date, beans, recipe, and tick setting. The detail screen includes the grinder name and full saved plan.
+
+"Beans" and "Recipe" are the first two rows of a record's "Preparation", each ending in a chevron, and open that item in the Library as it is now; the record itself keeps the details as brewed, and the card under the plan is titled "Beans as brewed". Screen readers hear "Beans, Kii" and "Recipe, Three-pulse filter" with the action "Open in Library". If that item's page is already open beneath the record, the link goes back to it and closes any list of brews between them; otherwise the page opens above the record and Back returns to the record. So the same page is never open twice. Archived items still open. Beans or a recipe deleted since the brew show their name without a chevron and do not open. "Edit brew" permits explicit corrections to the record without editing library items or changing the grinder's current recorded setting. "Delete brew" removes only that record and offers "Undo" for 5 seconds, which restores it. In History, swiping a row left deletes it the same way and swiping right repeats it. A swipe acts only when let go far enough across the row, however fast it was, and a mostly vertical drag always scrolls (see [Lists and gestures](ui-design.md#lists-and-gestures)). Recipes and grinders use archive rather than deletion in this version; beans can be deleted.
 
 If a check stops the save, for example a grinder archived since setup, retain the draft and show why, or "Couldn't save brew. Try again." Do not show a completed record or update remembered values until saving succeeds. Repeated taps on Save must create only one record.
 
@@ -378,6 +391,10 @@ Use numeric keyboards for quantities and durations, readable unit labels, and in
 - Switching the scale off mid-brew follows the clock and keeps a gap in the saved curve.
 - A ten-pulse record at the default text size shows each pulse's timing on one line on a 360 dp wide phone.
 - Swiping a brew away in History and tapping Undo restores it unchanged.
+- A recipe's page lists its three most recent brews; "See all" lists every one, and Back from a record opened there returns to the list.
+- A brew made before a recipe's ratio was edited shows "Ratio 1:15" on that recipe's rows; the others show no ratio.
+- A record opened from History opens its beans above it, and Back returns to the record. A record opened from those beans' page goes back to that page instead.
+- Deleting the last brew in a batch's list leaves "No brews left." with Undo.
 - After signing in, uninstalling, reinstalling, and signing in again, the library and History come back.
 - A brew deleted on one phone disappears from another signed in to the same account.
 - Signing out and in to a second account shows only the second account's library and History.

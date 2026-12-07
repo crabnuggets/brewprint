@@ -73,6 +73,9 @@ class LibraryNav(section: String? = null, detailId: String? = null) {
     /** Back to the hub. */
     fun reset() { section = null; detailId = null }
 
+    /** True while it shows the item [id] of [kind]: "beans" or "recipes". Archived beans sit under their own section. */
+    fun shows(kind: String, id: String) = detailId == id && kindOf(section) == kind
+
     companion object {
         val Saver = androidx.compose.runtime.saveable.listSaver<LibraryNav, String?>({ listOf(it.section, it.detailId) }, { LibraryNav(it[0], it[1]) })
     }
@@ -94,6 +97,14 @@ fun LibraryScreen(
     /** Starts a brew with these beans or this recipe; null where the Library picks for a brew already open. */
     onBrewWith: ((beansId: String?, recipeId: String?) -> Unit)? = null,
     onResumeBrew: () -> Unit = {},
+    /** The brews a recipe's or beans' page lists, without any deleted and waiting on Undo, and those with notes from Claude waiting. */
+    brews: List<BrewRecord> = state.brews,
+    claudeNotes: Set<String> = emptySet(),
+    /** Opens a brew record, and the full list of an item's brews; null where the Library picks for a brew already open. */
+    onOpenBrew: ((String) -> Unit)? = null,
+    onBrews: ((BrewsOf) -> Unit)? = null,
+    /** Leaving an item's page, by Back or by archiving or deleting it. True when the caller has gone somewhere itself. */
+    onLeaveDetail: (() -> Boolean)? = null,
 ) {
     val local = rememberSaveable(requestedKind, saver = LibraryNav.Saver) { LibraryNav(requestedKind) }
     val place = nav ?: local
@@ -128,7 +139,8 @@ fun LibraryScreen(
         place.draftRequest = null
         if (state.libraryDrafts.any { it.id == requested }) { draftId = requested; place.detailId = null; editing = true }
     }
-    val closeDetail = { place.detailId = null; editing = false; archive = false; delete = false; Unit }
+    val leaveDetail = { if (onLeaveDetail?.invoke() != true) place.detailId = null }
+    val closeDetail = { leaveDetail(); editing = false; archive = false; delete = false; Unit }
     // Beans deleted on another phone while open here: there is nothing left to show or edit.
     if (kind == "beans" && detailId != null && beans == null) LaunchedEffect(Unit) { closeDetail() }
     fun save(result: Result<Unit>): Boolean {
@@ -197,7 +209,8 @@ fun LibraryScreen(
                         if (save(repository.upsertRecipe(duplicate))) { place.detailId = duplicate.id; editing = true }
                     })
                     if (beans != null && beans.archived) DropdownMenuItem(text = { Text("Unarchive beans") }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) }, onClick = { menu = false; save(repository.unarchiveBeans(beans.id)) })
-                    else DropdownMenuItem(text = { Text("Archive ${kindLabel(kind)}") }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { menu = false; replacementId = null; archive = true })
+                    // An archived recipe, reached from a brew record, has nothing left to archive.
+                    else if (recipe?.archived != true || kind != "recipes") DropdownMenuItem(text = { Text("Archive ${kindLabel(kind)}") }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { menu = false; replacementId = null; archive = true })
                     if (beans != null && kind == "beans") DropdownMenuItem(text = { Text("Delete beans") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; delete = true },
                         colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error, leadingIconColor = MaterialTheme.colorScheme.error))
                 }
@@ -209,12 +222,13 @@ fun LibraryScreen(
                 roastLine(beans.newestBatch?.roastDate)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge) }
                 // Archived beans are not offered for a new brew.
                 if (onBrewWith != null && !beans.archived) BrewWithAction("Brew with these beans", state.draft != null, onResumeBrew) { onBrewWith(beans.id, null) }
+                if (onOpenBrew != null && onBrews != null) BrewsSection(brews.filter { it.beans.id == beans.id }, claudeNotes, { beansRowText(it) }, onOpenBrew) { onBrews(BrewsOf("beans", beans.id)) }
                 DetailLine("Origin", beans.origin)
                 DetailLine("Variety / cultivar", beans.variety)
                 DetailLine("Processing method", beans.processing)
                 DetailLine("Expected tasting notes", beans.expectedNotes)
                 DetailLine("General notes", beans.notes)
-                BatchesSection(beans, state.brews, onAdd = { roastDate -> repository.addBeanBatch(beans.id, roastDate).exceptionOrNull()?.let { onError(it.message ?: "Couldn't add the batch.") } },
+                BatchesSection(beans, brews, onOpen = onBrews?.let { open -> { batch: BeanBatch -> open(BrewsOf("batch", beans.id, batch.id)) } }, onAdd = { roastDate -> repository.addBeanBatch(beans.id, roastDate).exceptionOrNull()?.let { onError(it.message ?: "Couldn't add the batch.") } },
                     onDelete = { batch -> save(repository.deleteBeanBatch(beans.id, batch.id)) })
             }
             if (grinder != null && kind == "grinders") {
@@ -233,6 +247,8 @@ fun LibraryScreen(
                 if (facts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach { Tag(it) } }
                 SourceLink(recipe.sourceUrl)
                 if (onBrewWith != null && !recipe.archived) BrewWithAction("Brew with this recipe", state.draft != null, onResumeBrew) { onBrewWith(null, recipe.id) }
+                if (onOpenBrew != null && onBrews != null) BrewsSection(brews.filter { it.recipe.id == recipe.id }, claudeNotes, { recipeRowText(it, recipe) }, onOpenBrew) { onBrews(BrewsOf("recipe", recipe.id)) }
+                SectionTitle("Pours")
                 recipe.schedule().forEachIndexed { index, scheduled ->
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -322,13 +338,13 @@ fun LibraryScreen(
                     "grinders" -> repository.archiveGrinder(detailId!!, replacementId)
                     else -> repository.archiveRecipe(detailId!!)
                 }
-                if (save(result)) { archive = false; place.detailId = null }
+                if (save(result)) { archive = false; leaveDetail() }
             }) { Text("Archive") }
         }, dismissButton = { SoftTextButton(onClick = { archive = false }) { Text("Keep ${kindLabel(kind)}") } })
     }
     if (delete && beans != null) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Delete these beans?") },
         text = { Text("Existing brew records keep their saved details. You can't undo this.") },
-        confirmButton = { SoftTextButton(onClick = { if (save(repository.deleteBeans(beans.id))) { delete = false; place.detailId = null } }, danger = true) { Text("Delete") } },
+        confirmButton = { SoftTextButton(onClick = { if (save(repository.deleteBeans(beans.id))) { delete = false; leaveDetail() } }, danger = true) { Text("Delete") } },
         dismissButton = { SoftTextButton(onClick = { delete = false }) { Text("Keep beans") } })
     if (settingDialog && grinder != null) AlertDialog(onDismissRequest = { settingDialog = false }, title = { Text("Update last recorded setting") }, text = {
         LibraryField(settingText, { settingText = it }, "Grind setting, ticks", KeyboardType.Number, error = if (parseGrindSetting(settingText) == null) "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." else null, helper = "$MIN_GRIND_SETTING-$MAX_GRIND_SETTING ticks", required = true)
@@ -492,10 +508,11 @@ private fun RowScope.BeansRowContent(beans: Beans) {
 
 /**
  * The bags bought of these beans, newest first. "Bought again" adds one, and brings archived beans back.
- * A batch can be deleted while another is left; brews keep the batch they used.
+ * A batch can be deleted while another is left; brews keep the batch they used. With two or more batches, a batch
+ * with brews opens them through [onOpen]; with one, the beans' own brews are that list.
  */
 @Composable
-private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onAdd: (String?) -> Unit, onDelete: (BeanBatch) -> Unit) {
+private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((BeanBatch) -> Unit)?, onAdd: (String?) -> Unit, onDelete: (BeanBatch) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var adding by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -509,20 +526,35 @@ private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onAdd: (String
         Column {
             batches.forEachIndexed { index, batch ->
                 if (index > 0) HorizontalDivider(color = colors.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(batchName(batch), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleMedium)
-                            if (index == 0 && batches.size > 1) Tag("Current", Modifier.align(Alignment.CenterVertically), strong = true)
+                val several = batches.size > 1
+                val current = index == 0 && several
+                val used = brews.count { it.batchId == batch.id }
+                val facts = listOfNotNull(
+                    daysAgo(batch.roastDate),
+                    batch.addedAt.takeIf { it > 0 }?.let { "bought " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) },
+                    if (used == 1) "1 brew" else "$used brews",
+                )
+                val open = onOpen?.takeIf { several && used > 0 }
+                Row(Modifier.fillMaxWidth().padding(end = if (several) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The row's padding is inside the part that opens, so its press reaches the card's edge.
+                    Row((if (open != null) Modifier.clickable(onClickLabel = "Open its brews", role = androidx.compose.ui.semantics.Role.Button) { open(batch) }
+                        .semantics { contentDescription = (listOf(batchName(batch)) + facts + listOfNotNull("current".takeIf { current })).joinToString(", ") } else Modifier)
+                        .weight(1f).heightIn(min = 48.dp).padding(start = 20.dp, end = if (several) 12.dp else 20.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column((if (open != null) Modifier.clearAndSetSemantics { } else Modifier).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(batchName(batch), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleMedium)
+                                if (current) Tag("Current", Modifier.align(Alignment.CenterVertically), strong = true)
+                            }
+                            Text(facts.joinToString(" · "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
-                        val used = brews.count { it.batchId == batch.id }
-                        Text(listOfNotNull(
-                            daysAgo(batch.roastDate),
-                            batch.addedAt.takeIf { it > 0 }?.let { "bought " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) },
-                            if (used == 1) "1 brew" else "$used brews",
-                        ).joinToString(" · "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        // A batch that doesn't open keeps the chevron's space, so the delete buttons line up.
+                        if (open != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant) else if (several) Spacer(Modifier.size(18.dp))
                     }
-                    if (batches.size > 1) IconButton(onClick = { deleting = batch.id }) { Icon(Icons.Outlined.Delete, "Delete batch, ${batchName(batch)}", tint = colors.error) }
+                    if (several) {
+                        Box(Modifier.size(1.dp, 28.dp).background(if (open != null) colors.outlineVariant else androidx.compose.ui.graphics.Color.Transparent))
+                        IconButton(onClick = { deleting = batch.id }) { Icon(Icons.Outlined.Delete, "Delete batch, ${batchName(batch)}", tint = colors.error) }
+                    }
                 }
             }
         }
