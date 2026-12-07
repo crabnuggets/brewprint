@@ -5,6 +5,11 @@ package com.brewprint.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
@@ -143,9 +148,10 @@ internal fun HeadRule() = if (LocalLook.current.blueprint) DoubleRule() else Cel
 
 /**
  * One labelled value in a title block. [spoken] replaces the label and value for screen readers.
- * A [wide] cell takes a row of its own, for a value that runs long.
+ * A [wide] cell takes a row of its own, for a value that runs long. With [onClick], a wide cell's row opens its
+ * value in the Library and ends in a chevron.
  */
-internal class Cell(val label: String, val value: String, val unit: String = "", val spoken: String = "$label, $value $unit", val wide: Boolean = false)
+internal class Cell(val label: String, val value: String, val unit: String = "", val spoken: String = "$label, $value $unit", val wide: Boolean = false, val onClick: (() -> Unit)? = null)
 
 @Composable
 private fun CellContent(cell: Cell, modifier: Modifier, start: Dp) {
@@ -183,11 +189,13 @@ internal fun CellGrid(cells: List<Cell>, columns: Int, modifier: Modifier = Modi
     Column(Modifier.fillMaxWidth()) {
         rows.forEachIndexed { row, items ->
             if (row > 0) CellRule()
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            val open = items.singleOrNull()?.takeIf { it.wide }?.onClick
+            Row((if (open != null) Modifier.clickable(onClickLabel = "Open in Library", role = androidx.compose.ui.semantics.Role.Button, onClick = open).heightIn(min = 56.dp) else Modifier).fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = if (open != null) Alignment.CenterVertically else Alignment.Top) {
                 items.forEachIndexed { index, cell ->
                     if (index > 0) CellRule(vertical = true)
                     CellContent(cell, Modifier.weight(weights.takeIf { across == columns }?.getOrNull(index) ?: 1f), if (index == 0) inset else 14.dp)
                 }
+                if (open != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.padding(end = 16.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (items.singleOrNull()?.wide != true) repeat(across - items.size) { CellRule(vertical = true); Spacer(Modifier.weight(1f)) }
             }
         }
@@ -201,10 +209,13 @@ internal fun CellGrid(cells: List<Cell>, columns: Int, modifier: Modifier = Modi
  */
 @Composable
 internal fun SetupBlock(cells: List<Cell>, modifier: Modifier = Modifier) {
+    // Rows that open something run to the card's border, so their press fills its corners.
+    val links = cells.any { it.onClick != null }
     val framed = if (LocalLook.current.blueprint) modifier.fillMaxWidth().ruled() else modifier.fillMaxWidth()
         .border(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
-        .padding(vertical = 4.dp)
+        .clip(MaterialTheme.shapes.medium)
+        .padding(top = if (links) 0.dp else 4.dp, bottom = 4.dp)
     Column(framed) { CellGrid(cells, 2, inset = 20.dp) }
 }
 

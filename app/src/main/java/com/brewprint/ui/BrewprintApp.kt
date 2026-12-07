@@ -56,11 +56,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 
 /** How deep a screen sits: destinations, then screens opened from them, then screens opened from those. */
-private fun screenDepth(screen: String) = when (screen) {
-    "notes", "edit" -> 2
-    "draft", "record", "stack" -> 1
+private fun screenDepth(screen: String) = screen.substringAfter('@', "0").toInt() * 10 + when (screen.substringBefore('@')) {
+    "notes", "edit" -> 3
+    "draft", "record", "stack" -> 2
+    "brews" -> 1
     else -> 0
 }
+
+/** What a brew record sat above when one of its links opened a Library item over it, and the item the record's own level showed. */
+@kotlinx.serialization.Serializable
+private data class RecordPlace(val recordId: String?, val recordReturn: String?, val brewsOf: String?, val brewsReturn: String?, val section: String?, val detailId: String?)
 
 /** A notification asked to review Claude's draft [id] of [kind]: "beans", "recipes" or "journals". [number] counts requests. */
 data class ReviewRequest(val kind: String, val id: String, val number: Int)
@@ -72,6 +77,16 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // The Scale screen opens over the screen it came from, which stays as it was: its scroll, its open item, its unsaved edits.
     var scaleOpen by rememberSaveable { mutableStateOf(false) }
     var recordId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Where Back from a brew record goes: the list of brews or the Library item it was opened from, else its destination.
+    var recordReturn by rememberSaveable { mutableStateOf<String?>(null) }
+    // The brews a list shows, as [BrewsOf.key], and where Back from the list goes.
+    var brewsOf by rememberSaveable { mutableStateOf<String?>(null) }
+    var brewsReturn by rememberSaveable { mutableStateOf<String?>(null) }
+    // A Library item opened from a brew record sits above the record. Each one remembers the record beneath it.
+    val itemNav = rememberSaveable(saver = LibraryNav.Saver) { LibraryNav() }
+    val links = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf() }
+    // The screen everything else is opened from: the destination, or the Library item above a record.
+    fun home(): String? = if (links.isEmpty()) null else "item"
     var notesReturn by rememberSaveable { mutableStateOf<String?>(null) }
     var draftReturn by rememberSaveable { mutableStateOf<String?>(null) }
     // True when the draft was just made by New brew or Repeat, so leaving it unchanged discards it.
@@ -108,7 +123,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
             // Going Back to the Brew screen leaves a timed draft on setup; the notification should open its sheet.
             if (draft.timer != null && draft.stage == DraftStage.SETUP) repository.updateDraft(draft.copy(stage = DraftStage.SHEET))
             scaleOpen = false
-            if (route != "draft") { draftReturn = null; draftFresh = false; route = "draft" }
+            if (route != "draft") { draftReturn = home(); draftFresh = false; route = "draft" }
         }
     }
     // A notification from Claude opens the draft's review, or where the draft was when it is already gone.
@@ -116,12 +131,15 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         val request = reviewRequest ?: return@LaunchedEffect
         scaleOpen = false
         if (request.kind == "journals") {
+            links.clear()
             if (state.brews.none { it.id == request.id }) { route = null; tab = "Brew"; return@LaunchedEffect }
             settleNotes()
             recordId = request.id
+            recordReturn = null
             // Read what settling just wrote, not the state this was composed with.
             if (repository.state.value.journalDrafts.any { it.brewId == request.id }) { notesReturn = "record"; route = "notes" } else route = "record"
         } else {
+            links.clear()
             route = null
             tab = "Library"
             libraryNav.reset()
@@ -140,9 +158,25 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         if (draft?.timer != null && draft.recipe != null && draft.stage != DraftStage.REVIEW && draft.timer.stopped(draft.recipe, clock())) {
             repository.updateDraft(draft.copy(stage = DraftStage.REVIEW)).onFailure { error = it.message ?: "Couldn't open brew." }
         }
-        draftReturn = null; draftFresh = false; route = "draft"; scaleOpen = false
+        draftReturn = home(); draftFresh = false; route = "draft"; scaleOpen = false
     }
-    fun openRecord(id: String) { settleNotes(); recordId = id; route = "record" }
+    fun openRecord(id: String) { settleNotes(); recordId = id; recordReturn = route.takeIf { it == "brews" || it == "item" } ?: home(); route = "record" }
+    // A record's beans or recipe, as they are now. A page already open beneath the record is returned to, closing any
+    // list between them, so the same page is never open twice; otherwise the page opens above the record.
+    fun openItem(section: String, id: String) {
+        val beneath = if (links.isEmpty()) libraryNav.takeIf { tab == "Library" } else itemNav
+        if (beneath?.shows(section, id) == true) { route = home(); return }
+        links += Json.encodeToString(RecordPlace(recordId, recordReturn, brewsOf, brewsReturn, itemNav.section, itemNav.detailId))
+        itemNav.section = section; itemNav.detailId = id; route = "item"
+    }
+    // Back from an item opened from a record returns to that record, as it was.
+    fun closeItem(): Boolean {
+        val place = links.removeLastOrNull()?.let { Json.decodeFromString<RecordPlace>(it) } ?: return false
+        recordId = place.recordId; recordReturn = place.recordReturn; brewsOf = place.brewsOf; brewsReturn = place.brewsReturn
+        itemNav.section = place.section; itemNav.detailId = place.detailId
+        route = "record"
+        return true
+    }
     fun repeat(id: String) {
         repository.repeatBrew(id).onSuccess { draftReturn = route; draftFresh = true; route = "draft" }.onFailure { error = it.message ?: "Couldn't repeat brew." }
     }
@@ -155,7 +189,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     fun closeScale() { scaleOpen = false; chrome.navShown = beneath[0] as Boolean; chrome.footerSpace = beneath[1] as androidx.compose.ui.unit.Dp }
     // The scale widget and its notification open the Scale screen over whatever is showing, or Settings to pair a scale.
     LaunchedEffect(openScaleRequest) { if (openScaleRequest > 0 && state.scale != null && !scaleOpen) openScale() }
-    LaunchedEffect(openSettingsRequest) { if (openSettingsRequest > 0) { scaleOpen = false; route = null; tab = "Settings" } }
+    LaunchedEffect(openSettingsRequest) { if (openSettingsRequest > 0) { scaleOpen = false; links.clear(); route = null; tab = "Settings" } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // A deleted brew is hidden at once and removed from storage only when the Undo window ends.
@@ -181,7 +215,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         }
     }
     fun delete(id: String) {
-        if (route == "record") route = null
+        if (route == "record") route = recordReturn
         pendingDeletes += id
         undoDeadline = clock() + (accessibility?.calculateRecommendedTimeoutMillis(UNDO_MILLIS, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_MILLIS)
         offerUndo()
@@ -265,7 +299,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // Back on History, Library or Settings goes to Brew, the starting point; Library's own screens handle Back first.
     BackHandler(enabled = route == null && !scaleOpen && tab != "Brew" && !libraryEditing) { tab = "Brew" }
     fun startBrew() {
-        repository.startDraft().onSuccess { draftReturn = null; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
+        repository.startDraft().onSuccess { draftReturn = home(); draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -276,7 +310,8 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
            // The screen beneath the Scale screen steps back a little as it opens, as it would for any screen opened from it.
            val under by androidx.compose.animation.core.animateFloatAsState(if (scaleOpen) 1f else 0f, tween(340), label = "under scale")
            // Opening a screen slides it in a short way while it fades; Back reverses it. Destinations cross-fade.
-           AnimatedContent(route ?: "tab:$tab", Modifier.graphicsLayer { translationX = -size.width / 16 * under }, label = "screen", transitionSpec = { screenChange(screenDepth(initialState), screenDepth(targetState)) }) { screen ->
+           AnimatedContent((route ?: "tab:$tab") + if (links.isEmpty()) "" else "@${links.size}", Modifier.graphicsLayer { translationX = -size.width / 16 * under }, label = "screen", transitionSpec = { screenChange(screenDepth(initialState), screenDepth(targetState)) }) { level ->
+            val screen = level.substringBefore('@')
             val leaving = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
             // A destination on its way out keeps what it last showed, so the change that opened the next screen,
             // such as a new brew's draft, doesn't redraw it while it fades.
@@ -285,11 +320,30 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
             // Every screen but Brew, which has its scale card, and a brew, which shows the scale its own way, has the scale pill.
             val pill = if (state.scale != null && screen != "tab:Brew" && screen != "draft") ::openScale else null
             Box(Modifier.fillMaxSize().inert(leaving || scaleOpen)) { CompositionLocalProvider(LocalScreenActive provides (!leaving && !scaleOpen), LocalScalePill provides pill) {
+            // The Library: the destination's own place, or an item opened above a brew record.
+            @Composable fun Library(state: AppState, shown: AppState, nav: LibraryNav, onLeaveDetail: (() -> Boolean)? = null) =
+                LibraryScreen(state, repository, onError, onEditingChanged = { libraryEditing = it }, onUndoable = ::offerLibraryUndo, nav = nav,
+                    onBrewWith = { beansId, recipeId ->
+                        repository.startDraftWith(beansId, recipeId).onSuccess { draftReturn = route; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
+                    }, onResumeBrew = { resumeDraft() }, brews = shown.brews, claudeNotes = shown.journalDrafts.map { it.brewId }.toSet(),
+                    onOpenBrew = { openRecord(it) }, onBrews = { brewsOf = it.key; brewsReturn = route; route = "brews" }, onLeaveDetail = onLeaveDetail)
             when (screen) {
                 "draft" -> state.draft?.let { draft -> DraftFlow(draft, state, repository, onError, { route = draftReturn }, { openRecord(it) }, pairScale, useScale, draftFresh) }
                     // Only the screen being opened may close itself; the one animating out after a save has no draft by design.
-                    ?: if (route == "draft") LaunchedEffect(Unit) { route = null } else Unit
-                "record" -> state.brews.find { it.id == recordId }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = null }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) }) }
+                    ?: if (route == "draft") LaunchedEffect(Unit) { route = home() } else Unit
+                // A brew deleted from a list above this record, or elsewhere, has no record to return to.
+                "record" -> state.brews.find { it.id == recordId && (leaving || it.id !in pendingDeletes) }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = recordReturn }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) },
+                    // Beans or a recipe deleted since the brew have no page to open.
+                    onBeans = if (state.beans.any { it.id == brew.beans.id }) ({ openItem("beans", brew.beans.id) }) else null,
+                    onRecipe = if (state.recipes.any { it.id == brew.recipe.id }) ({ openItem("recipes", brew.recipe.id) }) else null) }
+                    ?: if (route == "record") LaunchedEffect(Unit) { route = recordReturn } else Unit
+                "brews" -> brewsOf?.let { of -> BrewsScreen(BrewsOf.parse(of), state, shown.brews, shown.journalDrafts.map { it.brewId }.toSet(), state.draft == null, { route = brewsReturn }, { openRecord(it) }, { repeat(it) }, { delete(it) }) }
+                "item" -> {
+                    // On its way out it keeps the item it showed, while the level beneath gets its own back.
+                    val place = remember { arrayOf(itemNav.section, itemNav.detailId) }
+                    if (!leaving) { place[0] = itemNav.section; place[1] = itemNav.detailId }
+                    Library(held[0], held[1], if (leaving) LibraryNav(place[0], place[1]) else itemNav, if (leaving) null else ::closeItem)
+                }
                 "notes" -> state.brews.find { it.id == recordId }?.let { brew -> NotesScreen(brew, state.noteEdits.find { it.brewId == brew.id }?.journal, state.journalDrafts.find { it.brewId == brew.id }?.journal, repository, onError) { route = notesReturn } }
                 "edit" -> state.brews.find { it.id == recordId }?.let { brew -> EditRecord(brew, state, repository, onError) { route = "record" } }
                 "stack" -> shown.claudeNotes().takeIf { it.isNotEmpty() }?.let { notes ->
@@ -298,10 +352,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                     // The last one reviewed, here or in its review, returns to Brew.
                 } ?: if (route == "stack") LaunchedEffect(Unit) { route = null } else Unit
                 else -> { val state = held[0]; val shown = held[1]; when (screen.removePrefix("tab:")) {
-                    "Library" -> LibraryScreen(state, repository, onError, onEditingChanged = { libraryEditing = it }, onUndoable = ::offerLibraryUndo, nav = libraryNav,
-                        onBrewWith = { beansId, recipeId ->
-                            repository.startDraftWith(beansId, recipeId).onSuccess { draftReturn = null; draftFresh = true; route = "draft" }.onFailure { onError(it.message ?: "Couldn't start brew.") }
-                        }, onResumeBrew = { resumeDraft() })
+                    "Library" -> Library(state, shown, libraryNav)
                     "History" -> HistoryScreen(shown.brews, shown.journalDrafts.map { it.brewId }.toSet(), state.draft == null,{ openRecord(it) }, { repeat(it) }, { delete(it) })
                     "Settings" -> SettingsScreen(state.appearance, state.timerSettings, { repository.setAppearance(it).onFailure { failure -> onError(failure.message ?: "Couldn't save appearance.") } }, { repository.setTimerSettings(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } }, account = { AccountSettings(state.draftNotifications, onDraftNotifications = draftNotificationsSwitch(repository, onError), onError = onError) },
                         experiments = state.experiments, onExperiments = { repository.setExperiments(it).onFailure { failure -> onError(failure.message ?: "Couldn't save settings.") } },
@@ -557,14 +608,23 @@ private fun HistoryScreen(brews: List<BrewRecord>, claudeNotes: Set<String>, can
             Icon(Icons.Outlined.History, null, Modifier.size(64.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Your saved brews will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        brews.sortedByDescending { it.startedAt }.groupBy { Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate() }.forEach { (day, records) ->
-            Text(when (day) { LocalDate.now() -> "Today"; LocalDate.now().minusDays(1) -> "Yesterday"; else -> day.format(DateTimeFormatter.ofPattern("d MMM uuuu")) }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.animateContentSize(tween(300))) {
-                    records.forEachIndexed { index, brew ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        key(brew.id) { HistoryRow(brew, brew.id in claudeNotes, canRepeat, { onRecord(brew.id) }, { onRepeat(brew.id) }, { onDelete(brew.id) }) }
-                    }
+        BrewDays(brews, claudeNotes, canRepeat, { RowText(it.beans.name, "${it.recipe.name} · ${it.setting} ticks") }, onRecord, onRepeat, onDelete)
+    }
+}
+
+/** What a brew's row says above its notes: a title, and a line of facts that screen readers may hear in other words. */
+internal class RowText(val title: String, val facts: String, val spoken: String = facts)
+
+/** Brews by day, newest first, each day a card of rows that open, repeat and delete as History's do. [text] gives each row's words. */
+@Composable
+internal fun BrewDays(brews: List<BrewRecord>, claudeNotes: Set<String>, canRepeat: Boolean, text: (BrewRecord) -> RowText, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onDelete: (String) -> Unit) {
+    brews.sortedByDescending { it.startedAt }.groupBy { Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate() }.forEach { (day, records) ->
+        Text(when (day) { LocalDate.now() -> "Today"; LocalDate.now().minusDays(1) -> "Yesterday"; else -> day.format(DateTimeFormatter.ofPattern("d MMM uuuu")) }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.animateContentSize(tween(300))) {
+                records.forEachIndexed { index, brew ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    key(brew.id) { HistoryRow(brew, text(brew), brew.id in claudeNotes, canRepeat, { onRecord(brew.id) }, { onRepeat(brew.id) }, { onDelete(brew.id) }) }
                 }
             }
         }
@@ -590,7 +650,7 @@ private const val REPEAT_REACH = .4f
  * Before the threshold the action shows in soft gray; past it, with a haptic, delete turns red and repeat a solid fill.
  */
 @Composable
-private fun HistoryRow(brew: BrewRecord, claudeNotes: Boolean, canRepeat: Boolean,onOpen: () -> Unit, onRepeat: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryRow(brew: BrewRecord, text: RowText, claudeNotes: Boolean, canRepeat: Boolean,onOpen: () -> Unit, onRepeat: () -> Unit, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
@@ -651,8 +711,8 @@ private fun HistoryRow(brew: BrewRecord, claudeNotes: Boolean, canRepeat: Boolea
         ) {
             Text(Instant.ofEpochMilli(brew.startedAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(brew.beans.name, style = MaterialTheme.typography.titleMedium)
-                Text("${brew.recipe.name} · ${brew.setting} ticks", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text(text.title, style = MaterialTheme.typography.titleMedium)
+                BrewFacts(text)
                 if (claudeNotes) ClaudeNotesTag()
                 else Text(brew.journal.impression.ifBlank { if (brew.journal.isEmpty) "Add tasting notes" else "View tasting notes" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = if (brew.journal.impression.isBlank()) MaterialTheme.typography.bodyMedium else LocalLook.current.hand(MaterialTheme.typography.bodyMedium), color = if (brew.journal.impression.isBlank()) colors.onSurfaceVariant else colors.onSurface)
             }
@@ -1067,12 +1127,13 @@ private fun stripCells(recipe: Recipe, setting: Int): List<Cell> = listOf(
 /**
  * A record's setup as it was planned. What the scale measured belongs to "Timing and water", so it is not repeated here.
  */
-private fun recordCells(brew: BrewRecord): List<Cell> {
+private fun recordCells(brew: BrewRecord, onBeans: (() -> Unit)?, onRecipe: (() -> Unit)?): List<Cell> {
     val recipe = brew.recipe
     val dose = formatAmount(recipe.dose)
     val weighed = brew.scale?.weighedDose != null
     return listOf(
-        Cell("Recipe", recipe.name, wide = true),
+        Cell("Beans", brew.beans.name, wide = true, onClick = onBeans),
+        Cell("Recipe", recipe.name, wide = true, onClick = onRecipe),
         Cell("Grinder", brew.grinder.name),
         Cell("Grind setting", "${brew.setting}", "ticks", "Grind setting, ${brew.setting} ticks"),
         Cell("Dose", dose, if (weighed) "g, weighed" else "g", "Coffee dose $dose grams" + if (weighed) ", weighed" else ""),
@@ -1089,7 +1150,9 @@ private fun notesAction(brew: BrewRecord, hasNoteEdit: Boolean) = when {
 }
 
 @Composable
-private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Journal?, onClose: () -> Unit, onRepeat: () -> Unit, onNotes: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Journal?, onClose: () -> Unit, onRepeat: () -> Unit, onNotes: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    /** Open the brew's beans or recipe in the Library as they are now; null when they were deleted. */
+    onBeans: (() -> Unit)? = null, onRecipe: (() -> Unit)? = null) {
     BackHandler(LocalScreenActive.current) { onClose() }
     Page("Brew record", onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1105,12 +1168,13 @@ private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Jo
         }
         SecondaryAction("Repeat", icon = Icons.Outlined.Repeat, onClick = onRepeat)
         SectionTitle("Preparation")
-        SetupBlock(recordCells(brew))
+        SetupBlock(recordCells(brew, onBeans, onRecipe))
         SourceLink(brew.recipe.sourceUrl)
         brew.timing?.let { TimingPanel(brew.recipe, it, brew.scale) }
         PlanSchedule(brew.recipe, facts = false)
+        // The beans as they were on the day; the link in Preparation opens them as they are now.
         Panel {
-            Text("Beans", style = MaterialTheme.typography.titleMedium)
+            Text("Beans as brewed", style = MaterialTheme.typography.titleMedium)
             Text(brew.beans.roaster)
             listOf("Roast date" to brew.roastDate?.let { roastedLabel(it).removePrefix("Roasted ") }.orEmpty(), "Origin" to brew.beans.origin, "Variety / cultivar" to brew.beans.variety, "Processing method" to brew.beans.processing, "Expected tasting notes" to brew.beans.expectedNotes, "Bean notes" to brew.beans.notes, "Grinder reference" to brew.grinder.referenceNotes).filter { it.second.isNotBlank() }.forEach { (label, value) ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
