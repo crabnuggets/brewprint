@@ -183,12 +183,17 @@ class PolishJourneyTest {
         val host = compose.runOnIdle { generateSequence(listOf(compose.activity.window.decorView)) { views -> views.flatMap { (it as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).map(group::getChildAt) } ?: emptyList() }.takeIf { it.isNotEmpty() } }.flatten().first { it.javaClass.simpleName == "AndroidComposeView" } }
         fun last() = compose.runOnIdle { org.robolectric.Shadows.shadowOf(host).lastHapticFeedbackPerformed() }
         val row = compose.onNodeWithText("Ethiopia natural")
-        row.performTouchInput { down(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(-width * .25f, 0f)) }
+        // The row's whole width: once it slides, its visible part narrows.
+        val w = row.fetchSemanticsNode().size.width.toFloat()
+        row.performTouchInput { down(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)); moveBy(androidx.compose.ui.geometry.Offset(-w * .25f, 0f)) }
         assertEquals(-1, last())
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-width * .3f, 0f)) }
+        // Past 40% is not yet past the delete threshold, at 65%.
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-w * .25f, 0f)) }
+        assertEquals(-1, last())
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-w * .2f, 0f)) }
         // API 28 here: the threshold uses a long-press haptic, pulling back a clock tick.
         assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, last())
-        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * .5f, 0f)) }
+        row.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(w * .45f, 0f)) }
         assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK, last())
         row.performTouchInput { up() }
         compose.runOnIdle { assertEquals(1, repository.state.value.brews.size) }
@@ -196,6 +201,39 @@ class PolishJourneyTest {
         row.performTouchInput { swipeRight() }
         compose.runOnIdle { assertTrue(repository.state.value.draft != null) }
         assertEquals(android.view.HapticFeedbackConstants.LONG_PRESS, last())
+    }
+
+    @Test fun `a quick short flick on a History row doesn't delete it`() {
+        open { saveScaleRecord() }
+        compose.onNodeWithText("History").performClick()
+        compose.onNodeWithText("Ethiopia natural").performTouchInput { swipeLeft(startX = right - 1f, endX = right - width * .3f, durationMillis = 50) }
+        compose.onNodeWithText("Brew deleted").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, repository.state.value.brews.size) }
+    }
+
+    @Test fun `a slanted drag over a History row is left to the scroll`() {
+        open { saveScaleRecord() }
+        compose.onNodeWithText("History").performClick()
+        compose.onNodeWithText("Ethiopia natural").performTouchInput {
+            val start = centerRight - androidx.compose.ui.geometry.Offset(4f, 0f)
+            swipe(start, start - androidx.compose.ui.geometry.Offset(width * .9f, width * .5f))
+        }
+        compose.onNodeWithText("Brew deleted").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, repository.state.value.brews.size) }
+    }
+
+    @Test fun `a touch that stops History scrolling doesn't swipe the row it lands on`() {
+        open { repeat(8) { saveScaleRecord() } }
+        compose.onNodeWithText("History").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Ethiopia natural").assertCountEquals(8)
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodesWithText("Ethiopia natural")[2].performTouchInput { swipeUp(durationMillis = 60) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onAllNodesWithText("Ethiopia natural")[2].performTouchInput { swipeLeft() }
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Brew deleted").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(8, repository.state.value.brews.size) }
     }
 
     @Test fun `two deletes in a row share one Undo that restores both`() {
