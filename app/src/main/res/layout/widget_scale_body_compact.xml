@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget_scale_body for the compact layout: no side padding, a reading of up to 28 sp, and a title with the spinner
+     before it, on one line where it fits and two on the narrowest cells. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_body"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/widget_grams"
+        style="@style/WidgetStrong"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:autoSizeMaxTextSize="28sp"
+        android:autoSizeMinTextSize="12dp"
+        android:autoSizeTextType="uniform"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center_horizontal|bottom"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.025"
+        android:maxLines="1"
+        android:textColor="@color/widget_on"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/widget_note_row"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/widget_note_spinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="6dp"
+            android:importantForAccessibility="no"
+            android:indeterminateTint="@color/widget_dim" />
+
+        <TextView
+            android:id="@+id/widget_note"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_dim"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_title_row"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp">
+
+        <ProgressBar
+            android:id="@+id/widget_title_spinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:importantForAccessibility="no"
+            android:indeterminateTint="@color/widget_on"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_title"
+            style="@style/WidgetStrong"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeMinTextSize="10dp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="2"
+            android:text="Not connected"
+            android:textColor="@color/widget_on"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

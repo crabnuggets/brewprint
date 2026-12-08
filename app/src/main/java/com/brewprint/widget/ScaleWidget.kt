@@ -17,6 +17,8 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.TextAppearanceSpan
+import android.text.style.TypefaceSpan
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -61,14 +63,19 @@ const val EXTRA_OPEN_SETTINGS = "com.brewprint.OPEN_SETTINGS"
 
 /** The widget's redraws are at most this often, however fast readings arrive. */
 private const val DRAW_MILLIS = 250L
-/** The smallest cell the full layout, with the name row, fits: anything smaller gets the compact layout. */
-private const val FULL_WIDTH_DP = 150
-private const val FULL_HEIGHT_DP = 160
-/** Narrower than this, Tare and the power button don't fit side by side, so the power button goes. */
-private const val POWER_WIDTH_DP = 140
+/**
+ * The smallest cell the full layout, with the Brewprint tile, fits: anything smaller gets the compact layout. Narrower
+ * than this, Tare and the power button don't fit side by side either, so the power button goes.
+ */
+private const val FULL_WIDTH_DP = 140
+private const val FULL_HEIGHT_DP = 148
+/** Narrower than this, the full layout shows the tile without the scale's name. */
+private const val NAME_WIDTH_DP = 150
+/** Shorter than this, the full layout uses the short notes and a one-line waiting title. */
+private const val TALL_HEIGHT_DP = 160
 /** The note's text size; see widget_scale_body. */
 private const val NOTE_SP = 12f
-/** From this text size the compact layout is used at any cell size. */
+/** From this text size the scale's name goes and the notes are short, at any cell size. */
 private const val LARGE_TEXT = 1.3f
 
 fun openScaleIntent(context: Context): Intent =
@@ -127,36 +134,45 @@ class ScaleWidget : AppWidgetProvider() {
             return widgetView(state, ScaleLink.brew(context).live.value, connected, ScaleLink.allowed(context), WidgetScale.hold.value, WidgetScale.confirmOff.value)
         }
 
-        /**
-         * The full layout where it fits, and the compact one on a short or narrow cell or with large text. On the
-         * narrowest cells the compact layout has no power button.
-         */
+        /** The full layout where it fits, and the compact one on a short or narrow cell. See [build]. */
         private fun views(context: Context, view: WidgetView, options: Bundle): RemoteViews {
-            val large = context.resources.configuration.fontScale >= LARGE_TEXT
-            if (Build.VERSION.SDK_INT >= 31) return RemoteViews(mapOf(
-                SizeF(0f, 0f) to build(context, view, compact = true, narrow = true),
-                SizeF(POWER_WIDTH_DP.toFloat(), 0f) to build(context, view, compact = true),
-                SizeF(FULL_WIDTH_DP.toFloat(), FULL_HEIGHT_DP.toFloat()) to build(context, view, compact = large),
-            ))
+            if (Build.VERSION.SDK_INT >= 31) {
+                fun size(width: Int, height: Int) = SizeF(width.toFloat(), height.toFloat())
+                return RemoteViews(mapOf(
+                    size(0, 0) to build(context, view, compact = true, narrow = true),
+                    size(FULL_WIDTH_DP, 0) to build(context, view, compact = true),
+                    size(FULL_WIDTH_DP, FULL_HEIGHT_DP) to build(context, view, compact = false, wide = false, tall = false),
+                    size(NAME_WIDTH_DP, FULL_HEIGHT_DP) to build(context, view, compact = false, tall = false),
+                    size(FULL_WIDTH_DP, TALL_HEIGHT_DP) to build(context, view, compact = false, wide = false),
+                    size(NAME_WIDTH_DP, TALL_HEIGHT_DP) to build(context, view, compact = false),
+                ))
+            }
             // In portrait the cell is the narrowest width and the tallest height Android gives.
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            val compact = large || width in 1 until FULL_WIDTH_DP || height in 1 until FULL_HEIGHT_DP
-            return build(context, view, compact, narrow = width in 1 until POWER_WIDTH_DP)
+            val narrow = width in 1 until FULL_WIDTH_DP
+            return build(context, view, compact = narrow || height in 1 until FULL_HEIGHT_DP, narrow = narrow,
+                wide = width !in 1 until NAME_WIDTH_DP, tall = height !in 1 until TALL_HEIGHT_DP)
         }
 
+        /**
+         * The widget for one cell size. [compact] has no header; [narrow] has no power button. In the full layout, a
+         * cell that isn't [wide] shows the tile without the scale's name, and one that isn't [tall] uses the short
+         * notes. Large text does both at any size.
+         */
         @VisibleForTesting
-        internal fun build(context: Context, shown: WidgetView, compact: Boolean, narrow: Boolean = false): RemoteViews {
-            // With no power button to cancel it, the narrowest layout never shows "Turn off scale", even if a wider
+        internal fun build(context: Context, shown: WidgetView, compact: Boolean, narrow: Boolean = false, wide: Boolean = true, tall: Boolean = true): RemoteViews {
+            // With no power button to cancel it, the narrowest layout never shows "Turn off", even if a wider
             // copy of the widget asked for it.
             val view = if (narrow && shown is WidgetView.Reading) shown.copy(confirmOff = false) else shown
             val views = RemoteViews(context.packageName, if (compact) R.layout.widget_scale_compact else R.layout.widget_scale)
             val address = BrewRepository.get(context).state.value.scale?.address
+            val large = context.resources.configuration.fontScale >= LARGE_TEXT
             if (!compact) {
-                val named = view is WidgetView.NotConnected || view is WidgetView.Reading
-                views.setViewVisibility(R.id.widget_top, if (named) View.VISIBLE else View.GONE)
-                if (view is WidgetView.NotConnected) views.setTextViewText(R.id.widget_name, view.name)
-                if (view is WidgetView.Reading) views.setTextViewText(R.id.widget_name, view.name)
+                // The tile stays at the top end when the name goes.
+                val name = (view as? WidgetView.NotConnected)?.name ?: (view as? WidgetView.Reading)?.name
+                views.setViewVisibility(R.id.widget_name, if (name != null && wide && !large) View.VISIBLE else View.INVISIBLE)
+                if (name != null) views.setTextViewText(R.id.widget_name, name)
             }
             // The body: the reading with its note, or a title.
             views.setContentDescription(R.id.widget_body, view.spoken)
@@ -168,28 +184,40 @@ class ScaleWidget : AppWidgetProvider() {
                 val dim = view.grams == null || view.taring
                 views.setTextViewText(R.id.widget_grams, reading(context, view.grams))
                 views.color(context, R.id.widget_grams, "setTextColor", if (dim) R.color.widget_dim else R.color.widget_on)
-                val note = view.note(compact)
-                views.setViewVisibility(R.id.widget_note_row, if (note != null) View.VISIBLE else View.GONE)
+                // The note's line is kept when there is no note, so the reading doesn't move.
+                val short = compact || !tall || large
+                val note = view.note(short)
+                views.setViewVisibility(R.id.widget_note_row, if (note != null) View.VISIBLE else View.INVISIBLE)
                 views.setViewVisibility(R.id.widget_note_spinner, if (view.taring && view.grams != null) View.VISIBLE else View.GONE)
-                if (note != null) views.setTextViewText(R.id.widget_note, note)
-                // In the compact layout the note stops growing at 1.3 times, so it stays on one line beside the reading.
-                if (compact) {
-                    views.setInt(R.id.widget_note, "setMaxLines", 1)
-                    views.setTextViewTextSize(R.id.widget_note, TypedValue.COMPLEX_UNIT_DIP, NOTE_SP * minOf(context.resources.configuration.fontScale, LARGE_TEXT))
-                }
+                // A failed tare asks for a look, so it is set apart from the passing notes: in the reading's tone, at medium.
+                val warn = note != null && note != view.copy(tareFailed = false).note(short)
+                views.setTextViewText(R.id.widget_note, if (warn && note != null) SpannableString(note).apply { setSpan(TypefaceSpan("sans-serif-medium"), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } else note.orEmpty())
+                views.color(context, R.id.widget_note, "setTextColor", if (warn) R.color.widget_on else R.color.widget_dim)
+                // In the compact layout the note stops growing at 1.3 times, so it keeps to its line under the reading.
+                if (compact) views.setTextViewTextSize(R.id.widget_note, TypedValue.COMPLEX_UNIT_DIP, NOTE_SP * minOf(context.resources.configuration.fontScale, LARGE_TEXT))
             } else {
                 views.setViewVisibility(R.id.widget_grams, View.GONE)
                 views.setViewVisibility(R.id.widget_note_row, View.GONE)
                 views.setViewVisibility(R.id.widget_title_row, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_title_spinner, if (view is WidgetView.Waiting) View.VISIBLE else View.GONE)
                 views.setTextViewText(R.id.widget_title, view.title)
+                // On a short cell "Turn the scale on" keeps to one line, under a smaller spinner, so it fits above the action.
+                if (!compact && !tall && view is WidgetView.Waiting) {
+                    views.setInt(R.id.widget_title, "setMaxLines", 1)
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        views.setViewLayoutWidth(R.id.widget_title_spinner, 14f, TypedValue.COMPLEX_UNIT_DIP)
+                        views.setViewLayoutHeight(R.id.widget_title_spinner, 14f, TypedValue.COMPLEX_UNIT_DIP)
+                        views.setViewLayoutMargin(R.id.widget_title_spinner, RemoteViews.MARGIN_BOTTOM, 4f, TypedValue.COMPLEX_UNIT_DIP)
+                    }
+                }
             }
-            // The one action.
-            val button = view.button(compact)
+            // The one action. One that does nothing now, such as Tare while taring, is quieter than one that does.
+            val button = view.button()
             views.setTextViewText(R.id.widget_button, button.label)
             views.setContentDescription(R.id.widget_button, button.spoken)
-            views.setInt(R.id.widget_button, "setBackgroundResource", if (button.primary && button.enabled) R.drawable.widget_button_primary else R.drawable.widget_button_soft)
-            views.color(context, R.id.widget_button, "setTextColor", if (!button.enabled) R.color.widget_dim else if (button.primary) R.color.widget_inverse else R.color.widget_on)
+            views.setInt(R.id.widget_button, "setBackgroundResource",
+                if (!button.enabled) R.drawable.widget_button_off else if (button.primary) R.drawable.widget_button_primary else R.drawable.widget_button_soft)
+            views.color(context, R.id.widget_button, "setTextColor", if (!button.enabled) R.color.widget_off_text else if (button.primary) R.color.widget_inverse else R.color.widget_on)
             views.setBoolean(R.id.widget_button, "setEnabled", button.enabled)
             views.setOnClickPendingIntent(R.id.widget_button, action(context, button.action, address))
             // The power button: it stays while "Turn off scale" waits, filled, so tapping it again cancels.
@@ -199,21 +227,25 @@ class ScaleWidget : AppWidgetProvider() {
                 val armed = power == WidgetPower.ARMED
                 views.setContentDescription(R.id.widget_power, if (armed) "Cancel turning off scale" else "Turn off scale")
                 views.setOnClickPendingIntent(R.id.widget_power, broadcast(context, ACTION_POWER, address))
-                val fill = if (armed) R.drawable.widget_button_primary else R.drawable.widget_button_soft
-                if (compact) views.setInt(R.id.widget_power, "setBackgroundResource", fill)
-                else views.setInt(R.id.widget_power_icon, "setBackgroundResource", if (armed) R.drawable.widget_power_on else R.drawable.widget_power)
+                views.setInt(R.id.widget_power, "setBackgroundResource", if (armed) R.drawable.widget_button_primary else R.drawable.widget_button_soft)
                 views.color(context, R.id.widget_power_icon, "setColorFilter", if (armed) R.color.widget_inverse else R.color.widget_on)
             }
             return views
         }
 
-        /** "15.2 g", with the unit smaller and lighter, or "– g" with no reading. */
+        /**
+         * "15.2 g", with the unit smaller, regular and lighter, or "– g" with no reading: a regular dash, with a full
+         * space before the unit.
+         */
         private fun reading(context: Context, grams: Double?): CharSequence {
-            val number = grams?.let(::widgetGrams) ?: "–"
-            return SpannableString("$number g").apply {
-                setSpan(RelativeSizeSpan(0.4f), number.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(ForegroundColorSpan(context.getColor(R.color.widget_dim)), number.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+            val number = grams?.let(::widgetGrams)
+            val text = SpannableString(if (number != null) "$number g" else "– g")
+            val unit = number?.length ?: (text.length - 1)
+            val regular = if (number != null) unit else 0
+            text.setSpan(TextAppearanceSpan(context, R.style.WidgetUnit), regular, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(RelativeSizeSpan(0.4f), unit, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(ForegroundColorSpan(context.getColor(R.color.widget_dim)), unit, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return text
         }
 
         /** Sets a color from a resource, resolved by the launcher from Android 12 so it follows a change of appearance at once. */

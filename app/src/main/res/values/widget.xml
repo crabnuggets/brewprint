@@ -7,5 +7,12 @@
     <color name="widget_inverse">#FFFFFF</color>
     <color name="widget_dim">#595B66</color>
     <color name="widget_soft">#ECECF1</color>
+    <!-- A button that does nothing now, such as Tare while taring: quieter than the soft fill, so it doesn't look tappable. -->
+    <color name="widget_off">#F4F4F7</color>
+    <color name="widget_off_text">#9A9CA6</color>
+    <!-- The Brewprint tile: the launcher icon's near-black in both appearances, with an edge only in dark. -->
+    <color name="widget_tile">#121316</color>
+    <color name="widget_tile_edge">#00000000</color>
+    <color name="widget_mark">#FAFAFC</color>
     <dimen name="widget_radius">24dp</dimen>
 </resources>

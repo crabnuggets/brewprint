@@ -63,15 +63,15 @@ data class WidgetButton(val label: String, val spoken: String, val action: Widge
 /** The power button: hidden, showing, or filled while "Turn off scale" waits for a tap. */
 enum class WidgetPower { HIDDEN, SHOWN, ARMED }
 
-/** The action for this view. [compact] shortens labels that would not fit beside the power button. */
-fun WidgetView.button(compact: Boolean): WidgetButton = when (this) {
+/** The action for this view. Labels that would not fit a 2x2 cell, or beside the power button, are short and keep their spoken form. */
+fun WidgetView.button(): WidgetButton = when (this) {
     WidgetView.NoScale -> WidgetButton("Pair a scale", "Pair a scale", WidgetAction.PAIR, primary = false)
-    WidgetView.Blocked -> WidgetButton(if (compact) "Android settings" else "Open Android settings", "Open Android settings", WidgetAction.ANDROID_SETTINGS, primary = false)
+    WidgetView.Blocked -> WidgetButton("Android settings", "Open Android settings", WidgetAction.ANDROID_SETTINGS, primary = false)
     is WidgetView.NotConnected -> WidgetButton("Connect", "Connect", WidgetAction.CONNECT, primary = false)
     is WidgetView.Waiting -> WidgetButton("Cancel", "Cancel", WidgetAction.CANCEL, primary = false)
     is WidgetView.Reading -> when {
         brewing -> WidgetButton("Resume brew", "Resume brew", WidgetAction.RESUME_BREW, primary = true)
-        confirmOff -> WidgetButton(if (compact) "Turn off" else "Turn off scale", "Turn off scale", WidgetAction.TURN_OFF, primary = true)
+        confirmOff -> WidgetButton("Turn off", "Turn off scale", WidgetAction.TURN_OFF, primary = true)
         else -> WidgetButton("Tare", "Tare", WidgetAction.TARE, primary = true, enabled = grams != null && !taring)
     }
 }
@@ -84,10 +84,10 @@ val WidgetView.power: WidgetPower get() = when {
 }
 
 /** The line under the reading, if any: the brew, taring, a failed tare or a missing reading. */
-val WidgetView.Reading.note: String? get() = note(compact = false)
+val WidgetView.Reading.note: String? get() = note(short = false)
 
-/** [note], shortened in the compact layout so it stays on one line beside the reading. */
-fun WidgetView.Reading.note(compact: Boolean): String? = if (compact) when {
+/** [note], shortened on a short cell or in the compact layout so it stays on one line under the reading. */
+fun WidgetView.Reading.note(short: Boolean): String? = if (short) when {
     brewing -> "Brewing"
     grams == null -> "No reading"
     taring -> "Taring"
