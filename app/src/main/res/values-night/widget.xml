@@ -6,4 +6,7 @@
     <color name="widget_inverse">#121316</color>
     <color name="widget_dim">#A3A5B0</color>
     <color name="widget_soft">#2C2D33</color>
+    <color name="widget_off">#222328</color>
+    <color name="widget_off_text">#686A74</color>
+    <color name="widget_tile_edge">#4A4C54</color>
 </resources>

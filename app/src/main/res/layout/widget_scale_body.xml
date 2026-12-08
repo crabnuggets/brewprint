@@ -1,26 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The scale widget's body: one stop for screen readers, which opens the Scale screen. Its parts are read through its description.
-     The reading takes the height its note leaves, so the body stays at least 48 dp tall at the smallest size. -->
+     The reading fills the height its note leaves, up to 46 sp. The note's line is kept even when there is no note, so the
+     reading never changes size or moves when one comes and goes. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_body"
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1"
     android:gravity="center"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingBottom="6dp">
 
     <TextView
         android:id="@+id/widget_grams"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:autoSizeMaxTextSize="40sp"
+        android:autoSizeMaxTextSize="46sp"
         android:autoSizeMinTextSize="12dp"
         android:autoSizeTextType="uniform"
-        android:fontFamily="sans-serif-medium"
         android:fontFeatureSettings="tnum"
-        android:gravity="center"
+        android:gravity="center_horizontal|bottom"
         android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.025"
         android:maxLines="1"
         android:textColor="@color/widget_on"
         android:visibility="gone" />
@@ -46,47 +49,47 @@
             android:id="@+id/widget_note"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:importantForAccessibility="no"
             android:ellipsize="end"
-            android:maxLines="2"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
             android:textColor="@color/widget_dim"
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- The title fills the body and shrinks to fit two lines, like the reading. -->
+    <!-- A title, with the spinner above it while waiting. The title shrinks to fit its lines. -->
     <LinearLayout
         android:id="@+id/widget_title_row"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp">
 
         <ProgressBar
             android:id="@+id/widget_title_spinner"
             style="?android:attr/progressBarStyleSmall"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_marginEnd="8dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginBottom="6dp"
             android:importantForAccessibility="no"
             android:indeterminateTint="@color/widget_on"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_title"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:autoSizeMaxTextSize="14sp"
+            style="@style/WidgetStrong"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="16sp"
             android:autoSizeMinTextSize="10dp"
             android:autoSizeTextType="uniform"
-            android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:importantForAccessibility="no"
             android:maxLines="2"
             android:text="Not connected"
             android:textColor="@color/widget_on"
-            android:textSize="14sp" />
+            android:textSize="16sp" />
     </LinearLayout>
 </LinearLayout>

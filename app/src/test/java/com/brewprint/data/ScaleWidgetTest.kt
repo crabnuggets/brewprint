@@ -16,7 +16,7 @@ class ScaleWidgetTest {
     @Test fun `the widget shows the reading with Tare and the power button`() {
         val view = view()
         assertEquals(WidgetView.Reading("Dot", 15.24), view)
-        assertEquals(WidgetButton("Tare", "Tare", WidgetAction.TARE, primary = true), view.button(compact = false))
+        assertEquals(WidgetButton("Tare", "Tare", WidgetAction.TARE, primary = true), view.button())
         assertEquals(WidgetPower.SHOWN, view.power)
         assertEquals("Scale, Dot, 15.2 grams", view.spoken)
         assertEquals("Scale, Dot, minus 3.1 grams", view(live = live.copy(grams = -3.1)).spoken)
@@ -26,7 +26,7 @@ class ScaleWidgetTest {
         val silent = view(live = live.copy(silent = true)) as WidgetView.Reading
         assertNull(silent.grams)
         assertEquals("No scale reading", silent.note)
-        assertFalse(silent.button(compact = false).enabled)
+        assertFalse(silent.button().enabled)
         assertEquals("Scale, Dot, no scale reading", silent.spoken)
         assertEquals(WidgetView.NotConnected("Dot"), view(connected = false))
     }
@@ -34,52 +34,50 @@ class ScaleWidgetTest {
     @Test fun `taring dims the reading and holds Tare, and a failed tare brings it back`() {
         val taring = view(live = live.copy(taring = true)) as WidgetView.Reading
         assertEquals("Taring", taring.note)
-        assertFalse(taring.button(compact = false).enabled)
+        assertFalse(taring.button().enabled)
         val failed = view(live = live.copy(tareFailed = true)) as WidgetView.Reading
         assertEquals("The scale didn't tare", failed.note)
-        assertTrue(failed.button(compact = false).enabled)
+        assertTrue(failed.button().enabled)
     }
 
-    @Test fun `the compact layout shortens each note to one line`() {
-        assertEquals("Didn't tare", (view(live = live.copy(tareFailed = true)) as WidgetView.Reading).note(compact = true))
-        assertEquals("No reading", (view(live = live.copy(silent = true)) as WidgetView.Reading).note(compact = true))
-        assertEquals("Brewing", (view(state = brewing) as WidgetView.Reading).note(compact = true))
-        assertEquals("Taring", (view(live = live.copy(taring = true)) as WidgetView.Reading).note(compact = true))
-        assertNull((view() as WidgetView.Reading).note(compact = true))
+    @Test fun `a short cell shortens each note to one line`() {
+        assertEquals("Didn't tare", (view(live = live.copy(tareFailed = true)) as WidgetView.Reading).note(short = true))
+        assertEquals("No reading", (view(live = live.copy(silent = true)) as WidgetView.Reading).note(short = true))
+        assertEquals("Brewing", (view(state = brewing) as WidgetView.Reading).note(short = true))
+        assertEquals("Taring", (view(live = live.copy(taring = true)) as WidgetView.Reading).note(short = true))
+        assertNull((view() as WidgetView.Reading).note(short = true))
     }
 
-    @Test fun `the power button asks first, with a short label in the compact layout`() {
+    @Test fun `the power button asks first, with a short label beside it`() {
         val armed = view(confirm = true)
         assertEquals(WidgetPower.ARMED, armed.power)
-        assertEquals(WidgetButton("Turn off scale", "Turn off scale", WidgetAction.TURN_OFF, primary = true), armed.button(compact = false))
-        assertEquals(WidgetButton("Turn off", "Turn off scale", WidgetAction.TURN_OFF, primary = true), armed.button(compact = true))
+        assertEquals(WidgetButton("Turn off", "Turn off scale", WidgetAction.TURN_OFF, primary = true), armed.button())
         // A confirmation never outlives the reading it was shown for, and with no reading there is no power button.
         assertEquals(WidgetPower.HIDDEN, view(live = live.copy(silent = true), confirm = true).power)
-        assertEquals(WidgetAction.TARE, view(live = live.copy(silent = true), confirm = true).button(compact = false).action)
+        assertEquals(WidgetAction.TARE, view(live = live.copy(silent = true), confirm = true).button().action)
     }
 
     @Test fun `a brew using the scale offers Resume brew, with no Tare and no power button`() {
         val view = view(state = brewing, confirm = true)
-        assertEquals(WidgetButton("Resume brew", "Resume brew", WidgetAction.RESUME_BREW, primary = true), view.button(compact = false))
+        assertEquals(WidgetButton("Resume brew", "Resume brew", WidgetAction.RESUME_BREW, primary = true), view.button())
         assertEquals(WidgetPower.HIDDEN, view.power)
         assertEquals("Brew in progress", (view as WidgetView.Reading).note)
         // Even with the scale gone, the brew is what the widget offers.
-        assertEquals(WidgetAction.RESUME_BREW, view(state = brewing, connected = false).button(compact = false).action)
+        assertEquals(WidgetAction.RESUME_BREW, view(state = brewing, connected = false).button().action)
         assertFalse(brewing.widgetMayCommand(dot.address))
         assertTrue(paired.widgetMayCommand(dot.address))
         assertFalse(paired.widgetMayCommand(office.address))
     }
 
     @Test fun `with no scale, blocked, or waiting, the widget says so and offers the way on`() {
-        assertEquals(WidgetAction.PAIR, view(state = AppState()).button(compact = false).action)
-        assertEquals("Open Android settings", view(allowed = false).button(compact = false).label)
-        assertEquals("Android settings", view(allowed = false).button(compact = true).label)
-        assertEquals("Open Android settings", view(allowed = false).button(compact = true).spoken)
+        assertEquals(WidgetAction.PAIR, view(state = AppState()).button().action)
+        assertEquals("Android settings", view(allowed = false).button().label)
+        assertEquals("Open Android settings", view(allowed = false).button().spoken)
         val waiting = view(connected = false, hold = WidgetHold.WAITING)
         assertEquals(WidgetView.Waiting("Dot"), waiting)
         assertEquals("Turn the scale on", waiting.title)
-        assertEquals(WidgetAction.CANCEL, waiting.button(compact = false).action)
-        assertEquals(WidgetAction.CONNECT, view(connected = false).button(compact = false).action)
+        assertEquals(WidgetAction.CANCEL, waiting.button().action)
+        assertEquals(WidgetAction.CONNECT, view(connected = false).button().action)
     }
 
     @Test fun `the widget holds every paired scale while it waits, then only the scale in use`() {

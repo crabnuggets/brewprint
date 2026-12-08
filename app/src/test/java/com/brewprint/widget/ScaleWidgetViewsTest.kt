@@ -20,10 +20,13 @@ class ScaleWidgetViewsTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val reading = WidgetView.Reading("Dot", 15.24)
 
-    private enum class Size { FULL, COMPACT, NARROW }
+    /** 176 x 176; a cell like 154 x 155; 140 x 148, the smallest full layout; compact; and under 140 dp wide. */
+    private enum class Size(val compact: Boolean = false, val wide: Boolean = true, val tall: Boolean = true) {
+        FULL, SHORT(tall = false), SLIM(wide = false, tall = false), COMPACT(compact = true), NARROW(compact = true)
+    }
 
     private fun render(view: WidgetView, size: Size): View =
-        ScaleWidget.build(context, view, compact = size != Size.FULL, narrow = size == Size.NARROW).apply(context, FrameLayout(context))
+        ScaleWidget.build(context, view, size.compact, narrow = size == Size.NARROW, wide = size.wide, tall = size.tall).apply(context, FrameLayout(context))
 
     private fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
     private fun View.shown(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
@@ -43,28 +46,60 @@ class ScaleWidgetViewsTest {
         assertEquals("Tare", full.text(R.id.widget_button))
         assertTrue(full.shown(R.id.widget_power))
         assertEquals("Dot", full.text(R.id.widget_name))
+        assertTrue(full.shown(R.id.widget_name))
+        assertTrue(render(reading, Size.SHORT).shown(R.id.widget_name))
         assertTrue(render(reading, Size.COMPACT).shown(R.id.widget_power))
         assertFalse(render(reading, Size.NARROW).shown(R.id.widget_power))
     }
 
     @Test fun `turning off shows where it can be cancelled, and never on the narrowest layout`() {
         val armed = reading.copy(confirmOff = true)
-        assertEquals("Turn off scale", render(armed, Size.FULL).text(R.id.widget_button))
-        val compact = render(armed, Size.COMPACT)
-        assertEquals("Turn off", compact.text(R.id.widget_button))
-        assertEquals("Turn off scale", compact.findViewById<View>(R.id.widget_button).contentDescription)
-        assertEquals("Cancel turning off scale", compact.findViewById<View>(R.id.widget_power).contentDescription)
+        for (size in listOf(Size.FULL, Size.COMPACT)) {
+            val shown = render(armed, size)
+            assertEquals("Turn off", shown.text(R.id.widget_button))
+            assertEquals("Turn off scale", shown.findViewById<View>(R.id.widget_button).contentDescription)
+            assertEquals("Cancel turning off scale", shown.findViewById<View>(R.id.widget_power).contentDescription)
+        }
         val narrow = render(armed, Size.NARROW)
         assertEquals("Tare", narrow.text(R.id.widget_button))
         assertFalse(narrow.shown(R.id.widget_power))
     }
 
-    @Test fun `notes shorten in the compact layouts and stay on one line`() {
+    @Test fun `notes shorten on short cells and in the compact layouts, and stay on one line`() {
         val failed = reading.copy(grams = 3.1, tareFailed = true)
         assertEquals("The scale didn't tare", render(failed, Size.FULL).text(R.id.widget_note))
-        val narrow = render(failed, Size.NARROW)
-        assertEquals("Didn't tare", narrow.text(R.id.widget_note))
-        assertEquals(1, narrow.findViewById<TextView>(R.id.widget_note).maxLines)
+        for (size in listOf(Size.SHORT, Size.SLIM, Size.COMPACT, Size.NARROW)) {
+            val shown = render(failed, size)
+            assertEquals("$size", "Didn't tare", shown.text(R.id.widget_note))
+            assertEquals(1, shown.findViewById<TextView>(R.id.widget_note).maxLines)
+        }
+    }
+
+    @Test fun `the note's line is kept with no note, so the reading doesn't move`() {
+        for (size in Size.entries) assertEquals("$size", View.INVISIBLE, render(reading, size).findViewById<View>(R.id.widget_note_row).visibility)
+        assertTrue(render(reading.copy(taring = true), Size.FULL).shown(R.id.widget_note_row))
+    }
+
+    @Test fun `a slim cell keeps the tile without the name`() {
+        val slim = render(reading, Size.SLIM)
+        assertTrue(slim.shown(R.id.widget_top))
+        assertEquals(View.INVISIBLE, slim.findViewById<View>(R.id.widget_name).visibility)
+        assertTrue(slim.shown(R.id.widget_power))
+    }
+
+    @Test fun `Tare does nothing while taring`() {
+        assertFalse(render(reading.copy(taring = true), Size.FULL).findViewById<View>(R.id.widget_button).isEnabled)
+    }
+
+    @Test fun `on a short cell waiting keeps its title to one line`() {
+        assertEquals(1, render(WidgetView.Waiting("Dot"), Size.SHORT).findViewById<TextView>(R.id.widget_title).maxLines)
+        assertEquals(2, render(WidgetView.Waiting("Dot"), Size.FULL).findViewById<TextView>(R.id.widget_title).maxLines)
+    }
+
+    @Test fun `a title drawn over waiting on a short cell gets its two lines back`() {
+        val shown = render(WidgetView.Waiting("Dot"), Size.SHORT)
+        ScaleWidget.build(context, WidgetView.Blocked, compact = false, tall = false).reapply(context, shown)
+        assertEquals(2, shown.findViewById<TextView>(R.id.widget_title).maxLines)
     }
 
     @Test fun `no reading has no power button and Tare unavailable`() {
@@ -81,6 +116,8 @@ class ScaleWidgetViewsTest {
         assertEquals("Blocked by Android", blocked.text(R.id.widget_title))
         assertEquals("Android settings", blocked.text(R.id.widget_button))
         assertEquals("Open Android settings", blocked.findViewById<View>(R.id.widget_button).contentDescription)
-        assertFalse(render(WidgetView.Waiting("Dot"), Size.FULL).shown(R.id.widget_top))
+        val waiting = render(WidgetView.Waiting("Dot"), Size.FULL)
+        assertTrue(waiting.shown(R.id.widget_top))
+        assertEquals(View.INVISIBLE, waiting.findViewById<View>(R.id.widget_name).visibility)
     }
 }
