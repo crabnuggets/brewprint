@@ -4,8 +4,4 @@
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:textFontWeight">600</item>
     </style>
-    <style name="WidgetUnit">
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textFontWeight">400</item>
-    </style>
 </resources>

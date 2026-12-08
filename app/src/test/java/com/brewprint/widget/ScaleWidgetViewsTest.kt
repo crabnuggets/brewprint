@@ -96,6 +96,12 @@ class ScaleWidgetViewsTest {
         assertEquals(2, render(WidgetView.Waiting("Dot"), Size.FULL).findViewById<TextView>(R.id.widget_title).maxLines)
     }
 
+    @Test fun `a title drawn over waiting on a short cell gets its two lines back`() {
+        val shown = render(WidgetView.Waiting("Dot"), Size.SHORT)
+        ScaleWidget.build(context, WidgetView.Blocked, compact = false, tall = false).reapply(context, shown)
+        assertEquals(2, shown.findViewById<TextView>(R.id.widget_title).maxLines)
+    }
+
     @Test fun `no reading has no power button and Tare unavailable`() {
         val silent = render(reading.copy(grams = null), Size.FULL)
         assertEquals("– g", silent.text(R.id.widget_grams))

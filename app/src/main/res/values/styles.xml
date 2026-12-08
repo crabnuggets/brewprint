@@ -20,12 +20,9 @@
         <item name="android:textColor">@color/widget_on</item>
         <item name="android:textSize">14sp</item>
     </style>
-    <!-- The widget's semibold (600) for the reading and titles. Before Android 10 a span can't set the unit back to 400 on it, so there it is medium. -->
+    <!-- The widget's semibold (600) for the titles, and for the reading's number through a span; see ScaleWidget.reading.
+         Before Android 10 a span can't carry a weight, so there it is medium. -->
     <style name="WidgetStrong">
         <item name="android:fontFamily">sans-serif-medium</item>
-    </style>
-    <!-- The reading's unit, "g", at regular weight; see ScaleWidget.reading. -->
-    <style name="WidgetUnit">
-        <item name="android:fontFamily">sans-serif</item>
     </style>
 </resources>

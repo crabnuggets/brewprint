@@ -202,12 +202,14 @@ class ScaleWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_title_spinner, if (view is WidgetView.Waiting) View.VISIBLE else View.GONE)
                 views.setTextViewText(R.id.widget_title, view.title)
                 // On a short cell "Turn the scale on" keeps to one line, under a smaller spinner, so it fits above the action.
-                if (!compact && !tall && view is WidgetView.Waiting) {
-                    views.setInt(R.id.widget_title, "setMaxLines", 1)
+                // Both are set every time, since a launcher may reapply these views over the last ones it drew.
+                if (!compact) {
+                    views.setInt(R.id.widget_title, "setMaxLines", if (!tall && view is WidgetView.Waiting) 1 else 2)
                     if (Build.VERSION.SDK_INT >= 31) {
-                        views.setViewLayoutWidth(R.id.widget_title_spinner, 14f, TypedValue.COMPLEX_UNIT_DIP)
-                        views.setViewLayoutHeight(R.id.widget_title_spinner, 14f, TypedValue.COMPLEX_UNIT_DIP)
-                        views.setViewLayoutMargin(R.id.widget_title_spinner, RemoteViews.MARGIN_BOTTOM, 4f, TypedValue.COMPLEX_UNIT_DIP)
+                        val spinner = if (tall) 16f else 14f
+                        views.setViewLayoutWidth(R.id.widget_title_spinner, spinner, TypedValue.COMPLEX_UNIT_DIP)
+                        views.setViewLayoutHeight(R.id.widget_title_spinner, spinner, TypedValue.COMPLEX_UNIT_DIP)
+                        views.setViewLayoutMargin(R.id.widget_title_spinner, RemoteViews.MARGIN_BOTTOM, if (tall) 6f else 4f, TypedValue.COMPLEX_UNIT_DIP)
                     }
                 }
             }
@@ -234,15 +236,15 @@ class ScaleWidget : AppWidgetProvider() {
         }
 
         /**
-         * "15.2 g", with the unit smaller, regular and lighter, or "– g" with no reading: a regular dash, with a full
-         * space before the unit.
+         * "15.2 g", with the number semibold and the unit smaller, regular and lighter, or "– g" with no reading: a
+         * regular dash, with a full space before the unit. The view is regular and the number is the span: a regular
+         * span on a semibold view would be drawn fake bold.
          */
         private fun reading(context: Context, grams: Double?): CharSequence {
             val number = grams?.let(::widgetGrams)
             val text = SpannableString(if (number != null) "$number g" else "– g")
             val unit = number?.length ?: (text.length - 1)
-            val regular = if (number != null) unit else 0
-            text.setSpan(TextAppearanceSpan(context, R.style.WidgetUnit), regular, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (number != null) text.setSpan(TextAppearanceSpan(context, R.style.WidgetStrong), 0, unit, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.setSpan(RelativeSizeSpan(0.4f), unit, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.setSpan(ForegroundColorSpan(context.getColor(R.color.widget_dim)), unit, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             return text

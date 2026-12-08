@@ -13,7 +13,6 @@
 
     <TextView
         android:id="@+id/widget_grams"
-        style="@style/WidgetStrong"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -64,8 +63,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="8dp">
+        android:orientation="horizontal">
 
         <ProgressBar
             android:id="@+id/widget_title_spinner"
