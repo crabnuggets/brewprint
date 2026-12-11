@@ -398,9 +398,12 @@ private fun FooterButton(text: String, icon: ImageVector, modifier: Modifier, fi
     }
 }
 
-/** Timing saved with a brew record: the total, and each pulse's planned start and how far its actual start was from it, one line a pulse. A scale brew adds what the scale measured. */
+/**
+ * Timing saved with a brew record: the total, and each pulse's planned start and how far its actual start was from it, one line a pulse.
+ * A scale brew adds what the scale measured, and with [comparison], "Compare" or the brew drawn beside it.
+ */
 @Composable
-internal fun TimingPanel(recipe: Recipe, timing: BrewTiming, scale: ScaleData? = null) {
+internal fun TimingPanel(recipe: Recipe, timing: BrewTiming, scale: ScaleData? = null, comparison: Comparison? = null) {
     val colors = MaterialTheme.colorScheme
     SectionTitle(if (scale != null) "Timing and water" else "Timing")
     // One card in every theme; the blueprint rules its pulse table like a schedule on a drawing.
@@ -423,11 +426,17 @@ internal fun TimingPanel(recipe: Recipe, timing: BrewTiming, scale: ScaleData? =
             CellRule()
             MeasuredTrio(recipe, scale)
             CellRule()
-            CurveLegend()
+            val other = comparison?.brew
+            val otherScale = other?.scale
+            CurveLegend(compared = otherScale != null)
             val latest = schedule.indices.mapNotNull { index -> timing.pulseStarts.getOrNull(index)?.let { it - schedule[index].startSeconds } }.maxOrNull() ?: 0
-            val summary = "Water over brew time against the plan. " + (scale.water?.let { "Ended at ${tenths(it)} grams" } ?: "Final water not recorded") +
-                ", planned ${formatAmount(recipe.totalWater)} grams." + if (latest > 0) " Pulses started up to ${spokenDifference(latest)}." else ""
-            WaterCurve(scale.curve, maxOf(timing.totalSeconds ?: 0, scale.curve.size), recipe.totalWater, plan = planLine(recipe), flows = scale.flows(), description = summary)
+            val summary = "Water over brew time against the plan as brewed. " + (scale.water?.let { "Ended at ${tenths(it)} grams" } ?: "Final water not recorded") +
+                ", planned ${formatAmount(recipe.totalWater)} grams." + (if (latest > 0) " Pulses started up to ${spokenDifference(latest)}." else "") +
+                (if (other != null) " " + comparedSummary(other, recipe) else "")
+            // Both brews' times fit the axis, and both curves fit under the top.
+            val seconds = maxOf(timing.totalSeconds ?: 0, scale.curve.size, other?.timing?.totalSeconds ?: 0)
+            WaterCurve(scale.curve, seconds, recipe.totalWater, plan = planLine(recipe, timing.pulseStarts), flows = scale.flows(), compared = otherScale?.curve.orEmpty(), description = summary)
+            if (comparison != null) CompareControls(recipe, comparison)
         }
         // The ruled table runs to the card's edges beneath a double rule; the soft one sits under a hairline.
         if (ruled) Column(Modifier.bleed(20.dp)) { HeadRule(); TimingRows(schedule, timing, scale); CellRule() }
@@ -518,11 +527,20 @@ private fun spokenDifference(seconds: Int): String {
     return amount + if (seconds < 0) " early" else " late"
 }
 
-/** The plan as written: water rises during each planned pour and holds during each wait. */
-internal fun planLine(recipe: Recipe): List<Pair<Int, Double>> =
-    listOf(0 to 0.0) + recipe.schedule().flatMapIndexed { index, scheduled ->
-        listOf(scheduled.startSeconds to scheduled.cumulativeWater - scheduled.pulse.water, scheduled.startSeconds + scheduled.pulse.pourSeconds to scheduled.cumulativeWater)
+/**
+ * The plan as brewed: each pulse's water rises from its actual start ([starts]) over its planned pour to its target, then
+ * holds until the next pulse started. A pour the next pulse cut short reaches its target at that start. A pulse that
+ * never started has no segment, and the line ends with the last pulse that did.
+ */
+internal fun planLine(recipe: Recipe, starts: List<Int?>): List<Pair<Int, Double>> {
+    val schedule = recipe.schedule()
+    val started = schedule.indices.mapNotNull { index -> starts.getOrNull(index)?.let { index to it } }
+    return listOf(0 to 0.0) + started.flatMapIndexed { position, (index, start) ->
+        val scheduled = schedule[index]
+        val end = (start + scheduled.pulse.pourSeconds).let { planned -> started.getOrNull(position + 1)?.second?.let { minOf(planned, it) } ?: planned }
+        listOf(start to scheduled.cumulativeWater - scheduled.pulse.water, end to scheduled.cumulativeWater)
     }
+}
 
 /** Keeps the screen on while the sheet shows a running timer. */
 @Composable

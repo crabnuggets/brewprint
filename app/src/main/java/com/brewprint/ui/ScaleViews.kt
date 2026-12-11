@@ -535,9 +535,9 @@ internal fun LiveCurveCard(view: TimerNow, live: ScaleLive) {
     }
 }
 
-/** What the record's chart lines mean: the actual curve, the plan, the total, and the flow band. */
+/** What the record's chart lines mean: the actual curve, the plan, the [compared] brew's curve when drawn, the total, and the flow band. */
 @Composable
-internal fun CurveLegend() {
+internal fun CurveLegend(compared: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     @Composable fun item(label: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(Modifier.size(width = 16.dp, height = 8.dp)) { draw() }
@@ -546,6 +546,7 @@ internal fun CurveLegend() {
     FlowRow(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item("Actual") { drawLine(colors.onSurface, Offset(0f, center.y), Offset(size.width, center.y), 2.5.dp.toPx()) }
         item("Plan") { drawLine(colors.outline, Offset(0f, center.y), Offset(size.width, center.y), 2.5.dp.toPx()) }
+        if (compared) item("Compared") { drawLine(colors.onSurfaceVariant, Offset(0f, center.y), Offset(size.width, center.y), 1.5.dp.toPx(), pathEffect = comparedDash()) }
         item("Total") { drawLine(colors.outline, Offset(0f, center.y), Offset(size.width, center.y), 1.5.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx()))) }
         item("Flow") { drawRect(colors.outline.copy(alpha = .5f)) }
     }
@@ -554,10 +555,11 @@ internal fun CurveLegend() {
 /**
  * Water over brew time, one reading a second; gaps stay gaps, and readings below 0 g draw at 0. [flows], when given, is drawn as a
  * shaded band along the bottom third. [target] is the target to pour to now, dark and dashed; [total] is faint and dotted; each is
- * labelled with its grams at the right end. [plan], on the record, is drawn faintly behind the curve. Decorative: the numbers are in the text around it.
+ * labelled with its grams at the right end. [plan], on the record, is drawn faintly behind the curve, and [compared], another brew's
+ * curve, thin and dashed between them. Decorative: the numbers are in the text around it.
  */
 @Composable
-internal fun WaterCurve(curve: List<Double?>, seconds: Int, total: Double, target: Double? = null, plan: List<Pair<Int, Double>> = emptyList(), flows: List<Double?> = emptyList(), description: String = "") {
+internal fun WaterCurve(curve: List<Double?>, seconds: Int, total: Double, target: Double? = null, plan: List<Pair<Int, Double>> = emptyList(), flows: List<Double?> = emptyList(), compared: List<Double?> = emptyList(), description: String = "") {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelMedium
@@ -568,9 +570,9 @@ internal fun WaterCurve(curve: List<Double?>, seconds: Int, total: Double, targe
     // The last pour's target is the total, so it is drawn once, as the target.
     val shownTarget = target
     val showTotal = target == null || abs(target - total) > .05
-    val top = maxOf(total, target ?: 0.0, curve.filterNotNull().maxOrNull() ?: 0.0, 1.0) * 1.06
+    val top = maxOf(total, target ?: 0.0, curve.filterNotNull().maxOrNull() ?: 0.0, compared.filterNotNull().maxOrNull() ?: 0.0, 1.0) * 1.06
     val flowTop = maxOf(flows.filterNotNull().maxOrNull() ?: 0.0, 8.0)
-    val span = maxOf(seconds, curve.size, plan.maxOfOrNull { it.first } ?: 0, 1)
+    val span = maxOf(seconds, curve.size, compared.size, plan.maxOfOrNull { it.first } ?: 0, 1)
     Canvas(Modifier.fillMaxWidth().height(if (withAxis) 128.dp else 104.dp).clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }) {
         val totalLabel = measurer.measure("${formatAmount(total)} g", labelStyle.copy(color = colors.onSurfaceVariant))
         // When this pour's target is the total, its label says so.
@@ -613,13 +615,17 @@ internal fun WaterCurve(curve: List<Double?>, seconds: Int, total: Double, targe
             drawText(targetLabel, topLeft = Offset(size.width - targetLabel.size.width, targetTop))
             if (showTotal && abs(y(shownTarget) - y(total)) < labelHeight) drawLine(targetLine, Offset(width - gap, y(shownTarget)), Offset(size.width - targetLabel.size.width - 2.dp.toPx(), targetTop + labelHeight / 2f), 1.dp.toPx())
         }
-        val path = Path()
-        var open = false
-        curve.forEachIndexed { second, value ->
-            if (value == null) open = false
-            else { if (open) path.lineTo(x(second), y(value)) else path.moveTo(x(second), y(value)); open = true }
+        // Gaps stay gaps.
+        fun line(values: List<Double?>) = Path().also { path ->
+            var open = false
+            values.forEachIndexed { second, value ->
+                if (value == null) open = false
+                else { if (open) path.lineTo(x(second), y(value)) else path.moveTo(x(second), y(value)); open = true }
+            }
         }
-        drawPath(path, colors.onSurface, style = Stroke((if (withAxis) 2.5 else 2.0).dp.toPx(), join = StrokeJoin.Round))
+        // The other brew sits behind this one: thinner, lighter and dashed, with no flow band.
+        if (compared.isNotEmpty()) drawPath(line(compared), colors.onSurfaceVariant, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round, pathEffect = comparedDash()))
+        drawPath(line(curve), colors.onSurface, style = Stroke((if (withAxis) 2.5 else 2.0).dp.toPx(), join = StrokeJoin.Round))
         if (showTotal) drawLine(colors.outline, Offset(if (merged) width - gap - 28.dp.toPx() else 0f, y(total)), Offset(width - gap, y(total)), 1.5.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx())))
         // Minute ticks thin out on long brews, so labels never touch.
         val every = listOf(1, 2, 5, 10, 15).firstOrNull { axisLabel == null || x(it * 60) >= axisLabel.size.width + 12.dp.toPx() } ?: 30
