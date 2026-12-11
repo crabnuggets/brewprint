@@ -69,6 +69,8 @@ class LibraryNav(section: String? = null, detailId: String? = null) {
     var detailId by mutableStateOf(detailId)
     /** A draft a notification asked to review; the Library opens it, or stays on its hub when the draft is gone. */
     var draftRequest by mutableStateOf<String?>(null)
+    /** The grinder and brew picked in a beans' grind history, kept while a brew record opens above it. */
+    var grindPick by mutableStateOf<GrindPick?>(null)
 
     /** Back to the hub. */
     fun reset() { section = null; detailId = null }
@@ -77,7 +79,8 @@ class LibraryNav(section: String? = null, detailId: String? = null) {
     fun shows(kind: String, id: String) = detailId == id && kindOf(section) == kind
 
     companion object {
-        val Saver = androidx.compose.runtime.saveable.listSaver<LibraryNav, String?>({ listOf(it.section, it.detailId) }, { LibraryNav(it[0], it[1]) })
+        val Saver = androidx.compose.runtime.saveable.listSaver<LibraryNav, String?>({ listOf(it.section, it.detailId, it.grindPick?.beansId, it.grindPick?.grinderId, it.grindPick?.brewId) },
+            { LibraryNav(it[0], it[1]).apply { grindPick = it[2]?.let { beansId -> GrindPick(beansId, it[3], it[4]) } } })
     }
 }
 
@@ -222,7 +225,11 @@ fun LibraryScreen(
                 roastLine(beans.newestBatch?.roastDate)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge) }
                 // Archived beans are not offered for a new brew.
                 if (onBrewWith != null && !beans.archived) BrewWithAction("Brew with these beans", state.draft != null, onResumeBrew) { onBrewWith(beans.id, null) }
-                if (onOpenBrew != null && onBrews != null) BrewsSection(brews.filter { it.beans.id == beans.id }, claudeNotes, { beansRowText(it) }, onOpenBrew) { onBrews(BrewsOf("beans", beans.id)) }
+                if (onOpenBrew != null && onBrews != null) {
+                    val grinderNamed = severalGrinders(brews, beans.id)
+                    BrewsSection(brews.filter { it.beans.id == beans.id }, claudeNotes, { beansRowText(it, grinderNamed) }, onOpenBrew) { onBrews(BrewsOf("beans", beans.id)) }
+                    GrindSection(beans, brews, state.grinders, claudeNotes, { beansRowText(it, grinderNamed) }, place.grindPick, { place.grindPick = it }, onOpenBrew)
+                }
                 DetailLine("Origin", beans.origin)
                 DetailLine("Variety / cultivar", beans.variety)
                 DetailLine("Processing method", beans.processing)

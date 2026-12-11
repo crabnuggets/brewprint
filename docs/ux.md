@@ -8,7 +8,7 @@ See [the UI design direction](ui-design.md) for the owner's visual preferences a
 
 ## Scope and defaults
 
-The app stores beans, grinders, recipes, and brew records on the device and works offline without an account. Signing in with Google is optional and keeps them in the user's account, so they return after a reinstall or on a new phone (see [Account and sync](#account-and-sync)). An optional Bluetooth coffee scale can guide a brew (see [Brewing with a scale](#brewing-with-a-scale)); other equipment integrations, sharing, inventory quantities, and analytics are outside this draft's scope.
+The app stores beans, grinders, recipes, and brew records on the device and works offline without an account. Signing in with Google is optional and keeps them in the user's account, so they return after a reinstall or on a new phone (see [Account and sync](#account-and-sync)). An optional Bluetooth coffee scale can guide a brew (see [Brewing with a scale](#brewing-with-a-scale)); other equipment integrations, sharing, inventory quantities, and analytics are outside this draft's scope. The one exception is a beans' [grind history](#grind-history), which shows each grinder's recorded settings for those beans brew by brew and works out nothing from them.
 
 The app remembers the default grinder, each grinder's last recorded tick setting, and the most recently used beans and recipe. It shows these choices before each brew so the user can correct them. The app cannot know the physical grinder's current setting; the UI calls it "Last recorded setting".
 
@@ -56,12 +56,12 @@ A recipe's page offers "Brew with this recipe", and active beans offer "Brew wit
 
 A recipe's page and a beans' page each have a "Brews" section directly under the brew action: the three most recent brews made with that item. An archived item, which has no brew action, shows it under its summary. With no brews the section is hidden. On a recipe's page, "Pours" heads the steps that follow.
 
-- **Rows.** A row leads with what the page doesn't say: the beans on a recipe's page, the recipe on a beans' page. Under it are the day ("Today", "Yesterday", "4 Dec", with the year when it isn't this one), the grind setting, and on beans the days off roast. Two of the rows on the same day add their time ("5 Dec, 15:10"). The written impression follows on one line, cut with an ellipsis; "View tasting notes" when only guided fields or "Next time" are filled; "Notes from Claude to review" while Claude's notes wait; nothing for a brew without notes. A row opens its brew record. It does not swipe.
+- **Rows.** A row leads with what the page doesn't say: the beans on a recipe's page, the recipe on a beans' page. Under it are the day ("Today", "Yesterday", "4 Dec", with the year when it isn't this one), the grind setting, and on beans the days off roast. When the beans' brews used two or more grinders, the setting on their rows, in their full list and in a batch's list names its grinder: "Comandante 24 ticks", heard the same way. Two of the rows on the same day add their time ("5 Dec, 15:10"). The written impression follows on one line, cut with an ellipsis; "View tasting notes" when only guided fields or "Next time" are filled; "Notes from Claude to review" while Claude's notes wait; nothing for a brew without notes. A row opens its brew record. It does not swipe.
 - **Ratio.** On a recipe's page and list, a row adds "Ratio 1:15" only when the ratio planned for that brew, to one decimal, differs from the recipe's ratio now. An edited recipe keeps its brews, so this marks the ones made before the change. The measured ratio and the dose are never used. Screen readers hear "Brew ratio 1 to 15".
 - **See all.** With more than three brews, "See all 12" sits in the heading row, as "Bought again" does beside "Batches", and wraps under the heading with large text. Screen readers hear "See all 12 brews". It opens the full list above the item's page: "Brews" in the header, the item's name, and "12 brews" or "1 brew". The list is History's: day headings, the time, the notes line with "Add tasting notes", swipe left to delete with Undo and swipe right to repeat. Back returns to the item. Back from a record opened in the list, or from a repeat left untouched, returns to the list. After its last brew is deleted the list stays open with "No brews left." while Undo is offered.
 - **A batch's brews.** When beans have two or more batches, a batch with at least one brew opens the list of its own brews, titled with the batch's name as the app writes it: "Roasted 16 Nov · 4 brews". Such a row ends in a chevron, with a hairline before its delete button; a batch with no brews keeps the same spacing, so the delete buttons line up. Screen readers hear the row's own text and "current" for the current batch ("Roasted 24 Nov, 12 days ago, bought 27 Nov, 3 brews"), with the action "Open its brews". With one batch the row is plain, and "See all" is that list.
 
-These lists only show and open brews. They hold no statistics, and History has no filters.
+These lists only show and open brews. They hold no statistics, and History has no filters. The only chart of past brews is a beans' [grind history](#grind-history).
 
 ### Beans
 
@@ -84,6 +84,18 @@ Allow edits, archiving and deletion. Archived beans disappear from normal select
 "Delete beans", in red in the "More actions" menu, asks "Delete these beans?" with "Existing brew records keep their saved details. You can't undo this.", "Delete" and "Keep beans". Brew records keep the beans as they were, and the beans stop being the remembered choice for the next brew. A brew draft using deleted beans, including a repeat and beans deleted on another phone, shows "These beans were deleted." in setup and in Finish brew, with "Choose other beans" and "Discard brew", and can't continue or save until one is chosen. With no other active beans the first action reads "Add beans" and opens the beans form.
 
 In the Library, swiping a beans row left archives it with a short swipe or deletes it with a long one, each offering "Undo" for 5 seconds instead of asking first. Once any beans are archived, "Archived beans" under the beans list opens a list of them. Opening one shows its details marked "Archived", with "Unarchive beans" in place of "Archive beans" in "More actions", beside "Delete beans". Unarchiving needs no confirmation and returns the beans to the Library list and to selection. On the archived list, a short swipe unarchives beans and a long one deletes them, each with "Undo".
+
+#### Grind history
+
+"Grind" on a beans' page, directly under "Brews", shows where each grinder's setting landed, bag by bag. It answers "where did I land last bag?" and "how did my grind drift as this bag aged?". Archived beans show it too. A grinder is shown once it has 3 brews with these beans that have a roast date; with none at 3 the section is hidden, with no empty state.
+
+- **Grinders.** Settings are ticks from each grinder's own reference, so they are never mixed. With two or more grinders shown, a segmented control above the card has one segment per grinder by its current name, starting on the grinder used most recently with these beans. One segment is always selected: there is no "×", and tapping it again keeps it. Grinders are matched by id, so a renamed or archived grinder keeps its history.
+- **Summary.** "Comandante · now 24 ticks · last bag ended at 25 ticks": "now" is the latest brew with the current bag, and "last bag" the last brew with the newest earlier bag. With the segmented control showing, the summary leaves the name to it: "Now 24 ticks · last bag ended at 25 ticks". Under it, "Next time" gives the most recent reminder from a brew on this grinder. No ranges, averages, trends or suggestions. Brews left out for lack of a roast date are counted under the chart: "2 brews without a roast date aren't shown."
+- **Chart.** 128 dp tall: grind setting in ticks up the side, the top line naming the unit ("29 ticks"), and days off roast along the bottom from "Day 0", every 5 days. Each bag starts at its own day 0, so bags overlap. The current bag is drawn in full ink with its dots joined, the bag before it as lighter dots; older bags aren't drawn. A legend above the chart names each bag by its roast date. Just bought again, before the new bag's first brew on this grinder, the last bag is drawn alone in full ink and the summary has no "now": "Comandante · last bag ended at 24 ticks".
+- **Marks.** A brew with a "Next time" reminder has a ring around its dot, in red pencil in the blueprint. No other notes are marked.
+- **Selecting.** A tap selects the brew nearest it: its dot gets a halo and a dashed line to the axis, and its row appears under the chart as in "Brews". The row opens the brew record; Back returns to the beans with the same brew selected. Selection changes at once, with no motion.
+- **Screen readers.** The chart is one stop, described bag by bag: "Grind by days off roast, Comandante. Roasted 24 Nov, 6 brews, 26 to 24 ticks. Roasted 3 Nov, 5 brews, 27 to 25 ticks." Each brew is then its own stop, naming its bag since bags overlap: "10 days off roast, Roasted 24 Nov, 25 ticks, Next time", with the action "Select brew".
+- **Large text.** The summary and "Next time" wrap, and the chart keeps its height. Its labels grow: gridlines spread out so their labels never touch, the top one drops "ticks" when it would take more than a quarter of the width, and the day labels thin out to the first and last when every 5th would touch.
 
 ### Grinders
 
@@ -395,6 +407,12 @@ Use numeric keyboards for quantities and durations, readable unit labels, and in
 - A brew made before a recipe's ratio was edited shows "Ratio 1:15" on that recipe's rows; the others show no ratio.
 - A record opened from History opens its beans above it, and Back returns to the record. A record opened from those beans' page goes back to that page instead.
 - Deleting the last brew in a batch's list leaves "No brews left." with Undo.
+- Beans with 3 dated brews on one grinder show "Grind"; with 2 they don't.
+- Beans brewed on two grinders never draw both grinders' settings in one chart, and their rows name the grinder.
+- After "Bought again", before any brew, the grind history says where the last bag ended and draws that bag alone.
+- A brew from before batches is left out of the grind history and counted in its note.
+- Renaming a grinder keeps its grind history in one segment under the new name.
+- TalkBack reaches each brew in the grind history and opens its record without seeing the chart.
 - After signing in, uninstalling, reinstalling, and signing in again, the library and History come back.
 - A brew deleted on one phone disappears from another signed in to the same account.
 - Signing out and in to a second account shows only the second account's library and History.
