@@ -64,6 +64,10 @@ internal fun beansRowText(brew: BrewRecord, grinderNamed: Boolean = false): RowT
 internal fun severalGrinders(brews: List<BrewRecord>, beansId: String): Boolean =
     brews.filter { it.beans.id == beansId }.distinctBy { it.grinder.id }.size > 1
 
+/** The newest saved brew of [beansId], whatever its recipe, batch or grinder; null when there is none. Claude's notes and unsaved edits aren't on it. */
+internal fun lastBrewOf(brews: List<BrewRecord>, beansId: String?): BrewRecord? =
+    if (beansId == null) null else brews.filter { it.beans.id == beansId }.maxByOrNull { it.startedAt }
+
 /** "Today", "Yesterday" or "4 Dec", with the year when it isn't this one, and the time when [withTime]. */
 internal fun brewDay(startedAt: Long, withTime: Boolean, today: LocalDate = LocalDate.now()): String {
     val at = Instant.ofEpochMilli(startedAt).atZone(ZoneId.systemDefault())
