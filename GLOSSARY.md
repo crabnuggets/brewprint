@@ -97,6 +97,10 @@ The draining of water through the coffee bed, including the draining that contin
 A grinder-specific adjustment recorded in ticks relative to that grinder's reference point.
 _Avoid_: Universal coarseness
 
+**Grind history**:
+One grinder's recorded grind settings for one beans, by days off roast, bag by bag.
+_Avoid_: Grind trend, analytics
+
 **Expected tasting notes**:
 The flavor descriptions associated with the beans, usually supplied by the roaster.
 _Avoid_: Brew observations

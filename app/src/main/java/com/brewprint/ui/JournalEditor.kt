@@ -88,7 +88,7 @@ private fun JournalText(label: String, help: String, value: String, onChange: (S
 private fun Intensity(label: String, help: String, value: String?, notes: String, onValue: (String?) -> Unit, onNotes: (String) -> Unit) {
     Text(label, style = MaterialTheme.typography.titleMedium)
     Text(help, style = MaterialTheme.typography.bodyMedium)
-    Choice(label, listOf("Low", "Medium", "High"), value, onValue)
+    Choice(label, listOf("Low", "Medium", "High"), value, onChange = onValue)
     LibraryField(notes, onNotes, "$label in your words, optional")
 }
 
@@ -99,9 +99,10 @@ private fun roomy(): Boolean = LocalConfiguration.current.let { it.screenWidthDp
 /**
  * One choice of a few, or none: a soft track whose filled block slides to the choice. Tapping the choice again clears
  * it, as does the "×" that appears beside the track while something is chosen. [name] names the group in "Clear …".
+ * Without [clearable], one choice always stays chosen: there is no "×", and tapping the choice again keeps it.
  */
 @Composable
-private fun Choice(name: String, options: List<String>, value: String?, onChange: (String?) -> Unit) {
+internal fun Choice(name: String, options: List<String>, value: String?, clearable: Boolean = true, onChange: (String?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val side = roomy()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -130,15 +131,15 @@ private fun Choice(name: String, options: List<String>, value: String?, onChange
         // The label takes the fill's contrasting color only as far as the block covers it, so it stays readable mid-slide.
         val covered = (1f - kotlin.math.abs(spot.value - options.indexOf(option))).coerceIn(0f, 1f) * shown
         val ink = lerp(colors.onSurface, colors.onPrimary, covered)
-        Box(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(radius)).selectable(on, role = Role.RadioButton) { onChange(if (on) null else option) }.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Text(option, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Box(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(radius)).selectable(on, role = Role.RadioButton) { onChange(if (on && clearable) null else option) }.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Text(option, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
     Row(verticalAlignment = if (side) Alignment.CenterVertically else Alignment.Top) {
         if (side) Row(Modifier.weight(1f).then(track), horizontalArrangement = Arrangement.spacedBy(4.dp)) { options.forEach { segment(it, Modifier.weight(1f)) } }
         else Column(Modifier.weight(1f).then(track), verticalArrangement = Arrangement.spacedBy(4.dp)) { options.forEach { segment(it, Modifier.fillMaxWidth()) } }
         // The track runs full width until something is chosen, then narrows to make room for the clear action.
-        AnimatedVisibility(value != null, enter = expandHorizontally(tween(300, easing = ease)) + fadeIn(tween(200)), exit = shrinkHorizontally(tween(300, easing = ease)) + fadeOut(tween(200))) {
+        AnimatedVisibility(clearable && value != null, enter = expandHorizontally(tween(300, easing = ease)) + fadeIn(tween(200)), exit = shrinkHorizontally(tween(300, easing = ease)) + fadeOut(tween(200))) {
             Box(Modifier.width(48.dp).heightIn(min = 52.dp), contentAlignment = Alignment.CenterEnd) { IconAction(Icons.Outlined.Close, "Clear ${name.lowercase()}") { onChange(null) } }
         }
     }

@@ -53,9 +53,16 @@ internal fun recipeRowText(brew: BrewRecord, now: Recipe?): RowText {
     return RowText(brew.beans.name, listOfNotNull(ticks, ratio?.let { "Ratio 1:$it" }).joinToString(" · "), listOfNotNull(ticks, ratio?.let { "Brew ratio 1 to $it" }).joinToString(", "))
 }
 
-/** A brew's row on its beans' page, or a batch's: the recipe, the grind setting, and the days off roast that day. */
-internal fun beansRowText(brew: BrewRecord): RowText =
-    RowText(brew.recipe.name, listOfNotNull("${brew.setting} ticks", offRoast(brew.roastDate, brew.startedAt)).joinToString(" · "))
+/**
+ * A brew's row on its beans' page, or a batch's: the recipe, the grind setting, and the days off roast that day. When
+ * the beans were brewed on more than one grinder ([grinderNamed]), the setting names its grinder: "Comandante 24 ticks".
+ */
+internal fun beansRowText(brew: BrewRecord, grinderNamed: Boolean = false): RowText =
+    RowText(brew.recipe.name, listOfNotNull((if (grinderNamed) "${brew.grinder.name} " else "") + "${brew.setting} ticks", offRoast(brew.roastDate, brew.startedAt)).joinToString(" · "))
+
+/** Whether the brews with [beansId] were made on more than one grinder, so their rows name it. */
+internal fun severalGrinders(brews: List<BrewRecord>, beansId: String): Boolean =
+    brews.filter { it.beans.id == beansId }.distinctBy { it.grinder.id }.size > 1
 
 /** "Today", "Yesterday" or "4 Dec", with the year when it isn't this one, and the time when [withTime]. */
 internal fun brewDay(startedAt: Long, withTime: Boolean, today: LocalDate = LocalDate.now()): String {
@@ -101,20 +108,25 @@ internal fun BrewsSection(brews: List<BrewRecord>, claudeNotes: Set<String>, tex
             recent.forEachIndexed { index, brew ->
                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open brew") { onOpen(brew.id) }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val row = text(brew)
-                        Text(row.title, style = MaterialTheme.typography.titleMedium)
-                        // Two of the rows on one day are told apart by their time.
-                        BrewFacts(row, brewDay(brew.startedAt, withTime = (days[Instant.ofEpochMilli(brew.startedAt).atZone(zone).toLocalDate()] ?: 0) > 1))
-                        // Only what was written is cut short. A brew with no notes has no line: adding them is the record's job.
-                        if (brew.id in claudeNotes) ClaudeNotesTag()
-                        else if (brew.journal.impression.isNotBlank()) Text(brew.journal.impression, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalLook.current.hand(MaterialTheme.typography.bodyMedium))
-                        else if (!brew.journal.isEmpty) Text("View tasting notes", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
+                    // Two of the rows on one day are told apart by their time.
+                    BrewRowLines(brew, text(brew), brewDay(brew.startedAt, withTime = (days[Instant.ofEpochMilli(brew.startedAt).atZone(zone).toLocalDate()] ?: 0) > 1), brew.id in claudeNotes, Modifier.weight(1f))
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                 }
             }
         }
+    }
+}
+
+/** A brew row's lines in "Brews" and under the grind history: its title, its facts after [lead], and its notes. */
+@Composable
+internal fun BrewRowLines(brew: BrewRecord, row: RowText, lead: String, claudeNote: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(row.title, style = MaterialTheme.typography.titleMedium)
+        BrewFacts(row, lead)
+        // Only what was written is cut short. A brew with no notes has no line: adding them is the record's job.
+        if (claudeNote) ClaudeNotesTag()
+        else if (brew.journal.impression.isNotBlank()) Text(brew.journal.impression, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalLook.current.hand(MaterialTheme.typography.bodyMedium))
+        else if (!brew.journal.isEmpty) Text("View tasting notes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -139,6 +151,7 @@ internal fun BrewsScreen(of: BrewsOf, state: AppState, brews: List<BrewRecord>, 
         }
         // The last brew deleted leaves the list open while its Undo is offered.
         if (mine.isEmpty()) Text("No brews left.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BrewDays(mine, claudeNotes, canRepeat, { if (of.kind == "recipe") recipeRowText(it, recipe) else beansRowText(it) }, onRecord, onRepeat, onDelete)
+        val grinderNamed = of.kind != "recipe" && severalGrinders(brews, of.id)
+        BrewDays(mine, claudeNotes, canRepeat, { if (of.kind == "recipe") recipeRowText(it, recipe) else beansRowText(it, grinderNamed) }, onRecord, onRepeat, onDelete)
     }
 }
