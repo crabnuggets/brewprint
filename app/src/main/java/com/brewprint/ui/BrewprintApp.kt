@@ -57,7 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 
 /** How deep a screen sits: destinations, then screens opened from them, then screens opened from those. */
 private fun screenDepth(screen: String) = screen.substringAfter('@', "0").toInt() * 10 + when (screen.substringBefore('@')) {
-    "notes", "edit" -> 3
+    "notes", "edit", "compare" -> 3
     "draft", "record", "stack" -> 2
     "brews" -> 1
     else -> 0
@@ -82,6 +82,9 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // The brews a list shows, as [BrewsOf.key], and where Back from the list goes.
     var brewsOf by rememberSaveable { mutableStateOf<String?>(null) }
     var brewsReturn by rememberSaveable { mutableStateOf<String?>(null) }
+    // The brew a record is compared with ([compareId]) and that record ([compareOf]). Opening a record starts without one.
+    var compareOf by rememberSaveable { mutableStateOf<String?>(null) }
+    var compareId by rememberSaveable { mutableStateOf<String?>(null) }
     // A Library item opened from a brew record sits above the record. Each one remembers the record beneath it.
     val itemNav = rememberSaveable(saver = LibraryNav.Saver) { LibraryNav() }
     val links = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf() }
@@ -135,6 +138,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
             if (state.brews.none { it.id == request.id }) { route = null; tab = "Brew"; return@LaunchedEffect }
             settleNotes()
             recordId = request.id
+            compareId = null
             recordReturn = null
             // Read what settling just wrote, not the state this was composed with.
             if (repository.state.value.journalDrafts.any { it.brewId == request.id }) { notesReturn = "record"; route = "notes" } else route = "record"
@@ -160,7 +164,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
         }
         draftReturn = home(); draftFresh = false; route = "draft"; scaleOpen = false
     }
-    fun openRecord(id: String) { settleNotes(); recordId = id; recordReturn = route.takeIf { it == "brews" || it == "item" } ?: home(); route = "record" }
+    fun openRecord(id: String) { settleNotes(); compareId = null; recordId = id; recordReturn = route.takeIf { it == "brews" || it == "item" } ?: home(); route = "record" }
     // A record's beans or recipe, as they are now. A page already open beneath the record is returned to, closing any
     // list between them, so the same page is never open twice; otherwise the page opens above the record.
     fun openItem(section: String, id: String) {
@@ -335,7 +339,13 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                 "record" -> state.brews.find { it.id == recordId && (leaving || it.id !in pendingDeletes) }?.let { brew -> RecordDetail(brew, state.noteEdits.any { it.brewId == brew.id }, state.journalDrafts.find { it.brewId == brew.id }?.journal,{ route = recordReturn }, { repeat(brew.id) }, { notesReturn = "record"; route = "notes" }, { route = "edit" }, { delete(brew.id) },
                     // Beans or a recipe deleted since the brew have no page to open.
                     onBeans = if (state.beans.any { it.id == brew.beans.id }) ({ openItem("beans", brew.beans.id) }) else null,
-                    onRecipe = if (state.recipes.any { it.id == brew.recipe.id }) ({ openItem("recipes", brew.recipe.id) }) else null) }
+                    onRecipe = if (state.recipes.any { it.id == brew.recipe.id }) ({ openItem("recipes", brew.recipe.id) }) else null,
+                    // A scale brew offers "Compare" while its recipe has another scale brew; a compared brew deleted since is no longer drawn.
+                    comparison = comparable(brew, shown.brews).takeIf { brew.scale != null && it.isNotEmpty() }?.let { candidates ->
+                        Comparison(candidates.find { it.id == compareId && compareOf == brew.id },
+                            onCompare = { compareOf = brew.id; compareId = firstComparison(brew, candidates)?.id },
+                            onChange = { route = "compare" }, onStop = { compareId = null })
+                    }) }
                     ?: if (route == "record") LaunchedEffect(Unit) { route = recordReturn } else Unit
                 "brews" -> brewsOf?.let { of -> BrewsScreen(BrewsOf.parse(of), state, shown.brews, shown.journalDrafts.map { it.brewId }.toSet(), state.draft == null, { route = brewsReturn }, { openRecord(it) }, { repeat(it) }, { delete(it) }) }
                 "item" -> {
@@ -346,6 +356,9 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                 }
                 "notes" -> state.brews.find { it.id == recordId }?.let { brew -> NotesScreen(brew, state.noteEdits.find { it.brewId == brew.id }?.journal, state.journalDrafts.find { it.brewId == brew.id }?.journal, repository, onError) { route = notesReturn } }
                 "edit" -> state.brews.find { it.id == recordId }?.let { brew -> EditRecord(brew, state, repository, onError) { route = "record" } }
+                "compare" -> state.brews.find { it.id == recordId }?.let { brew ->
+                    ComparePicker(brew, state.recipes.find { it.id == brew.recipe.id }?.name ?: brew.recipe.name, comparable(brew, shown.brews), compareId.takeIf { compareOf == brew.id }, { route = "record" }) { compareOf = brew.id; compareId = it; route = "record" }
+                } ?: if (route == "compare") LaunchedEffect(Unit) { route = recordReturn } else Unit
                 "stack" -> shown.claudeNotes().takeIf { it.isNotEmpty() }?.let { notes ->
                     ClaudeNotesStack(notes, onReview = { settleNotes(); recordId = it; notesReturn = "stack"; route = "notes" },
                         onSave = { reviewSwiped(it, save = true) }, onDiscard = { reviewSwiped(it, save = false) }) { route = null }
@@ -1152,7 +1165,9 @@ private fun notesAction(brew: BrewRecord, hasNoteEdit: Boolean) = when {
 @Composable
 private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Journal?, onClose: () -> Unit, onRepeat: () -> Unit, onNotes: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
     /** Open the brew's beans or recipe in the Library as they are now; null when they were deleted. */
-    onBeans: (() -> Unit)? = null, onRecipe: (() -> Unit)? = null) {
+    onBeans: (() -> Unit)? = null, onRecipe: (() -> Unit)? = null,
+    /** "Compare" on a scale brew whose recipe has another scale brew; null otherwise. */
+    comparison: Comparison? = null) {
     BackHandler(LocalScreenActive.current) { onClose() }
     Page("Brew record", onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1170,7 +1185,7 @@ private fun RecordDetail(brew: BrewRecord, hasNoteEdit: Boolean, claudeNotes: Jo
         SectionTitle("Preparation")
         SetupBlock(recordCells(brew, onBeans, onRecipe))
         SourceLink(brew.recipe.sourceUrl)
-        brew.timing?.let { TimingPanel(brew.recipe, it, brew.scale) }
+        brew.timing?.let { TimingPanel(brew.recipe, it, brew.scale, comparison) }
         PlanSchedule(brew.recipe, facts = false)
         // The beans as they were on the day; the link in Preparation opens them as they are now.
         Panel {
