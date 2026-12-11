@@ -244,18 +244,25 @@ internal fun Modifier.bleed(padding: Dp, bottom: Boolean = false): Modifier = la
 
 /**
  * The user's "Next time" reminder with its label, the same words in every theme: a soft tag and semibold text in
- * Monochrome, red pencil in the blueprint.
+ * Monochrome, red pencil in the blueprint. With [stackWhenNarrow], a narrow space or large text puts the label above
+ * the reminder, so the reminder keeps the full width instead of a word or two a line.
  */
 @Composable
-internal fun NextTimeLine(text: String, maxLines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier) {
+internal fun NextTimeLine(text: String, maxLines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, stackWhenNarrow: Boolean = false) {
     val look = LocalLook.current
     val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+    val label: @Composable () -> Unit = {
         if (look.blueprint) Text("Next time", Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else Text("Next time", Modifier.padding(top = 1.dp).background(colors.soft, MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 2.dp), color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium)
-        Text(text, Modifier.weight(1f), maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    }
+    val reminder: @Composable (Modifier) -> Unit = { textModifier ->
+        Text(text, textModifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = if (look.blueprint) look.accent else colors.onSurface,
             style = if (look.blueprint) look.hand(MaterialTheme.typography.bodyLarge) else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+    }
+    BoxWithConstraints(modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) {
+        if (stackWhenNarrow && maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale < 200.dp) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { label(); reminder(Modifier) }
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) { label(); reminder(Modifier.weight(1f)) }
     }
 }
 
