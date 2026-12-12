@@ -490,7 +490,7 @@ fun PrimaryAction(text: String, enabled: Boolean = true, icon: ImageVector? = nu
     val source = remember { MutableInteractionSource() }
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source), enabled = enabled, shape = MaterialTheme.shapes.small, interactionSource = source) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, modifier = Modifier.padding(vertical = 4.dp))
+        Text(text, modifier = Modifier.padding(vertical = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

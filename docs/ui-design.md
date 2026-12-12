@@ -42,6 +42,18 @@ Claude's tasting notes waiting to be saved sit in Claude's box: a pale clay fill
 
 The tasting journal uses both; the owner accepted them on 2026-11-24 ([Tasting notes page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-notes)).
 
+## Recipe page figures
+
+A recipe's page shows its coffee, water and ratio as three figures in the largest type on the page (34 sp), each under a small label, with units smaller and in the secondary colour. Its details sit beneath them in the same card as label and value rows, and its pours share one card below. The owner accepted this on 2026-12-12 ([Library page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-library)).
+
+- **Fit is measured.** The figures sit three across only when each figure and the line under it fits on one line, with at least 24 dp between neighbours. When they don't, coffee and water share a row and the ratio takes the next; when those two don't fit either, the three stack. Long values and large text decide this, not the screen's width. The type never shrinks and nothing is cut off. Columns are equal, and one grows when its figure needs more.
+- **Details.** A label never wraps. Its value sits at the row's end in semibold; a value that doesn't fit beside the label goes under it from the start, semibold on one line and regular once it runs to more.
+- **Pours.** The start-time column is as wide as the latest start, so names line up. A long name wraps under itself and the reading to pour to stays on the first line. When the screen's width divided by the text scale is under 300 dp, the start and the reading share the first line and the name takes the next.
+- **Spacing.** Sections sit 28 dp apart, a heading 12 dp above its card, and text 18 dp inside a card. Hairlines between rows are inset 18 dp.
+- **Source.** "Source" and its button share a row; the button goes under the label when it doesn't fit, and a long site name is cut with an ellipsis and keeps its icon.
+- **Brew action.** "Brew with this recipe" and "Brew with these beans" drop their icon when it would push the label onto a second line.
+- **Blueprint.** The figures and details are one title block: light rules between the figure cells and between rows, running to the frame, and a double rule before the details. Brews and Pours are plain cards.
+
 ## Scale chip
 
 The name of the scale in use sits beside the title of the brew sheet and the Scale screen as quiet text with a scale icon. While another paired scale is on, it is a soft-filled button with an arrow, and tapping it grows the chip itself into the "Choose a scale" list: the same surface anchored at the chip's top right, the icon and name staying where they were, the arrow turning over. The size and corners change over about 320 ms and the rows fade in after a short delay. It is not a bottom sheet or the stock dropdown menu.
@@ -111,7 +123,7 @@ Settings → Experimental → Theme offers "Blueprint" beside the default "Monoc
 
 - **Paper and type.** Graphite on vellum with an 8 dp grid, heavier every 40 dp. App text is set in Overpass. The user's own words (tasting notes, "Next time") are set in Kalam, like pencil. Cards have 6 dp corners and buttons 10 dp.
 - **Red pencil.** One accent, used only for what to act on now or what to change next time: the grams to pour to, the target line on the live curve, and "Next time". Late starts in the timing table stay graphite; they are a record, not a task.
-- **Title blocks.** Setup values sit in labelled cells in both themes; the blueprint draws them as a title block with ruled cells and drafting lines, where Monochrome uses a soft card with hairlines. On the brew record, Preparation is one such block, and "Next time" closes the tasting journal beneath a double rule. The timing table is ruled to match, inside the same card as the rest of "Timing and water". The latest brew on Brew has a four-cell strip of recipe, dose, ratio, and grind under a double rule. Cells halve, then stack, on narrow screens or with large text.
+- **Title blocks.** Setup values sit in labelled cells in both themes; the blueprint draws them as a title block with ruled cells and drafting lines, where Monochrome uses a soft card with hairlines. On the brew record, Preparation is one such block, and "Next time" closes the tasting journal beneath a double rule. The timing table is ruled to match, inside the same card as the rest of "Timing and water". The latest brew on Brew has a four-cell strip of recipe, dose, ratio, and grind under a double rule. Cells halve, then stack, on narrow screens or with large text. A recipe's page is a title block too, with its own [fit rule](#recipe-page-figures).
 - **Drafting lines.** A heavy border whose lines run a few dp past each corner, light rules between cells, and a double rule under headings and before the revision row.
 - **Cafe touch.** A strip of drafting tape on the latest brew and on the record's tasting notes. Decorative only.
 
