@@ -16,12 +16,12 @@ Brewprint is designed first and built second. The owner's Claude Design canvas, 
 | [Logo](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-logo) | The print bean logo |
 | [Theme guide](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-themes) | How to style a screen in any theme, and each theme's tokens and components |
 | [Brew](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-brew) | The Brew tab: first run, most recent brew, drafts and tasting notes from Claude, a brew in progress, the Scale card |
-| [New brew](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-newbrew) | Brew setup, the grinder dial, the brew sheet and the scale steps before the timer |
+| [New brew](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-newbrew) | Brew setup with the last brew of the chosen beans, the grinder dial, the brew sheet with its "Next time" reminder, and the scale steps before the timer |
 | [Brew timer](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-timer) | The timer: pour, wait, paused, plan, drawdown, with a scale and its live curve, iced |
-| [Finish and record](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-record) | Finish brew, and the brew record with its timing and water and its links to the Library |
+| [Finish and record](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-record) | Finish brew, and the brew record with its timing and water, comparing it with another brew, and its links to the Library |
 | [Tasting notes](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-notes) | The tasting journal, its choices, Claude's notes and Discard changes |
 | [History](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-history) | History, swiping a brew to repeat or delete, Undo |
-| [Library](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-library) | Recipes, the recipe editor, beans and batches, the brews with a recipe, beans or batch, grinders, drafts from Claude |
+| [Library](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-library) | Recipes, the recipe editor, beans and batches, a beans' grind history, the brews with a recipe, beans or batch, grinders, drafts from Claude |
 | [Scale](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-scale) | The Scale screen, the header scale pill, Choose a scale, the home screen widget |
 | [Settings](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-settings) | Settings, coffee scales, account, version and updates |
 | [Motion](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-motion) | Every animation, as working demos, with its timings and source |
