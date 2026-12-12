@@ -131,6 +131,18 @@ Apply changes to the current form or brew draft as the user turns the wheel. Ope
 
 The exact gesture, rotation direction, dismissal interaction, and location of the per-grinder material selector still need decisions.
 
+### The wheel's look
+
+The wheel is a rendered object, not a drawing: it is modelled in Blender and the app draws two image layers ([`tools/grinder-wheel`](../tools/grinder-wheel/README.md)). The owner accepted this on 2026-12-12 ([New brew page](https://claude.ai/artifact/FdiWCE989aXrtCL1MLZsmw#page-newbrew)).
+
+- **Body.** The face brushed in circles, the knurled bezel, the hub, the light and the shadow. It never turns. Everything on it repeats every tick, so it is right at every setting, and its highlights stay where the light is, as on a real wheel.
+- **Marks.** The 120 tick marks, every fifth one longer, turn 3° a tick. The wheel carries no numerals.
+- **Brushed metal.** Spun aluminium with dark filled marks.
+- **Matte black.** Black anodised, its chamfers cut back to bright metal, with white marks.
+- **Frosted glass.** The dialog shows through it, so it is pale in light appearance and smoky in dark. Its marks take the text colour and its hub is aluminium.
+- **Dark appearance.** The same renders. Metal and matte are drawn at 90% brightness so they don't glare.
+- **Pointer.** A short mark in the text colour, just outside the rim at the wheel's left, so it shows against every finish.
+
 ### Proposed behavior and constraints
 
 - Display the selected whole-tick value and its unit beside the wheel. The value is also where it is typed: it carries a pencil, and tapping it puts a cursor in the number and opens the number keyboard. There is no separate text field. The wheel follows each valid value as it is typed. Done on the keyboard, turning the wheel, or closing the dial ends typing.
@@ -152,6 +164,6 @@ These details extend the whole-tick entry described in the UX draft. They do not
 - Which navigation elements or overlays receive the selective glass effects.
 - Exact typeface and sizes within the selected understated typography direction.
 - Exact corner radii for cards and other containers; buttons use 16 dp.
-- Initial wheel materials, default material, lighting, and where the user selects a material for each grinder.
+- Default wheel material, and where the user selects a material for each grinder.
 - Wheel gesture and rotation direction.
 - Dial opening animation and dismissal interaction, with no separate confirmation step.

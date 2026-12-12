@@ -289,13 +289,21 @@ class UiScreenshotTest {
 
     @Test fun `capture dial light and dark`() {
         var appearance by mutableStateOf(Appearance.LIGHT)
+        var finish by mutableStateOf(DialFinish.METAL)
         compose.setContent {
-            BrewprintTheme(appearance) { GrinderDial(24, 24, DialFinish.METAL, {}, {}, {}) }
+            BrewprintTheme(appearance) { GrinderDial(24, 24, finish, {}, {}, {}) }
         }
         capture("dial-light", dialog = true)
         compose.runOnIdle { appearance = Appearance.DARK }
         capture("dial-dark", dialog = true)
-        compose.runOnIdle { appearance = Appearance.LIGHT }
+        for (other in listOf(DialFinish.MATTE, DialFinish.GLASS)) {
+            compose.runOnIdle { finish = other }
+            capture("dial-${other.name.lowercase()}-dark", dialog = true)
+            compose.runOnIdle { appearance = Appearance.LIGHT }
+            capture("dial-${other.name.lowercase()}-light", dialog = true)
+            compose.runOnIdle { appearance = Appearance.DARK }
+        }
+        compose.runOnIdle { appearance = Appearance.LIGHT; finish = DialFinish.METAL }
         compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
         capture("dial-typing", dialog = true)
         compose.onNode(hasSetTextAction()).performTextReplacement("240")

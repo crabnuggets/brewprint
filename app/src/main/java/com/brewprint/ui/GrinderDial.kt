@@ -25,26 +25,34 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.brewprint.R
 import com.brewprint.data.DialFinish
 import com.brewprint.data.MAX_GRIND_SETTING
 import com.brewprint.data.MIN_GRIND_SETTING
@@ -171,6 +179,12 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
 private fun GrinderWheel(value: Int?, finish: DialFinish, onTick: (Int) -> Boolean, onSet: (Int) -> Boolean, modifier: Modifier) {
     val currentTick by rememberUpdatedState(onTick)
     val pointer = MaterialTheme.colorScheme.onSurface
+    val body = ImageBitmap.imageResource(when (finish) {
+        DialFinish.METAL -> R.drawable.wheel_metal_body
+        DialFinish.MATTE -> R.drawable.wheel_matte_body
+        DialFinish.GLASS -> R.drawable.wheel_glass_body
+    })
+    val marks = ImageBitmap.imageResource(if (finish == DialFinish.METAL) R.drawable.wheel_ring_dark else R.drawable.wheel_ring_light)
     Canvas(modifier.clipToBounds().semantics {
         contentDescription = "Grinder adjustment wheel. Turn to change whole ticks."
         stateDescription = value?.let { "$it ticks" } ?: "Not set"
@@ -212,55 +226,30 @@ private fun GrinderWheel(value: Int?, finish: DialFinish, onTick: (Int) -> Boole
             }
         }
     }) {
-        drawGrinderWheel(value ?: MIN_GRIND_SETTING, finish, pointer)
+        drawGrinderWheel(value ?: MIN_GRIND_SETTING, finish, pointer, body, marks)
     }
 }
 
-private fun DrawScope.drawGrinderWheel(value: Int, finish: DialFinish, pointer: Color) {
+// The wheel is two rendered layers (tools/grinder-wheel). The body never turns: everything on it repeats
+// every tick, so it is right at every setting and its highlights stay where the light is. The marks turn.
+private fun DrawScope.drawGrinderWheel(value: Int, finish: DialFinish, pointer: Color, body: ImageBitmap, marks: ImageBitmap) {
     val center = Offset(size.width - 2.dp.toPx(), size.height / 2)
     val radius = min(size.width * .9f, size.height / 2 - 18.dp.toPx())
-    val matte = finish == DialFinish.MATTE
     val glass = finish == DialFinish.GLASS
-    for (layer in 8 downTo 1) {
-        drawCircle(Color.Black.copy(alpha = .018f), radius + layer * 1.5.dp.toPx(), center + Offset(-1.dp.toPx(), 4.dp.toPx()))
+    // On a dark dialog, metal at full brightness glares. Glass lets the dialog through, so it darkens by itself.
+    val dim = if (!glass && pointer.luminance() > .5f) ColorFilter.tint(Color(0xFFE6E6E6), BlendMode.Modulate) else null
+    fun layer(image: ImageBitmap, left: Float, top: Float, width: Float, height: Float, filter: ColorFilter?) = drawImage(
+        image,
+        dstOffset = IntOffset((center.x + left * radius).roundToInt(), (center.y + top * radius).roundToInt()),
+        dstSize = IntSize((width * radius).roundToInt(), (height * radius).roundToInt()),
+        colorFilter = filter, filterQuality = FilterQuality.Medium,
+    )
+    layer(body, -1.2f, -1.2f, 1.25f, 2.4f, dim)
+    rotate(value * 3f, center) {
+        // Marks on glass take the text colour, so they show whichever dialog is behind it.
+        layer(marks, -.93f, -.93f, 1.86f, 1.86f, if (glass) ColorFilter.tint(pointer, BlendMode.SrcIn) else dim)
     }
-    // The outer bevel catches light independently of the machined face.
-    drawCircle(Brush.sweepGradient(listOf(Color(0xFF404044), Color(0xFFE7E7E8), Color(0xFF606064), Color(0xFFF2F2F3), Color(0xFF404044)), center), radius, center)
-    drawCircle(Color.Black.copy(alpha = .8f), radius * .975f, center)
-    val tones = when (finish) {
-        DialFinish.METAL -> listOf(0xFF747477, 0xFFD4D4D6, 0xFF67676A, 0xFFBEBEC0, 0xFF535356, 0xFFB6B6B8, 0xFF747477)
-        DialFinish.MATTE -> listOf(0xFF252527, 0xFF48484B, 0xFF222224, 0xFF363639, 0xFF19191B, 0xFF38383B, 0xFF252527)
-        DialFinish.GLASS -> listOf(0xFFBDBDC2, 0xFFF0F0F3, 0xFFA1A1A9, 0xFFDADAE0, 0xFF909098, 0xFFE4E4E9, 0xFFBDBDC2)
-    }.map { Color(it) }
-    drawCircle(Brush.sweepGradient(tones, center), radius * .966f, center)
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (glass) .38f else .17f), Color.Transparent, Color.Black.copy(alpha = .2f)), center - Offset(radius * .3f, radius * .4f), radius * 1.6f), radius * .966f, center)
-    val rings = if (matte) 42 else 100
-    for (ring in 1..rings) {
-        val fraction = .35f + .6f * ring / rings
-        drawCircle(
-            (if (ring % 3 == 0) Color.Black else Color.White).copy(alpha = if (matte) .025f else if (glass) .045f else .09f),
-            radius * fraction, center, style = Stroke(.45.dp.toPx()),
-        )
-    }
-    drawCircle(Color.White.copy(alpha = if (glass) .65f else .35f), radius * .954f, center, style = Stroke(.7.dp.toPx()))
-    drawCircle(Color.Black.copy(alpha = .2f), radius * .825f, center, style = Stroke(.6.dp.toPx()))
-    val rotation = value * PI / 60
-    for (index in 0 until 120) {
-        val angle = index * PI / 60 + rotation
-        val major = index % 5 == 0
-        fun point(fraction: Float) = center + Offset((cos(angle) * radius * fraction).toFloat(), (sin(angle) * radius * fraction).toFloat())
-        drawLine(
-            (if (matte) Color.White else Color.Black).copy(alpha = if (major) .78f else .48f),
-            point(if (major) .84f else .88f), point(.927f),
-            if (major) 1.4.dp.toPx() else .75.dp.toPx(), StrokeCap.Round,
-        )
-    }
-    drawCircle(Color(0xFF111113), radius * .365f, center)
-    drawCircle(Brush.sweepGradient(listOf(Color(0xFF77777B), Color(0xFFF0F0F1), Color(0xFF464649), Color(0xFFC6C6C9), Color(0xFF77777B)), center), radius * .337f, center)
-    drawCircle(Brush.radialGradient(listOf(tones[1], tones[0], tones[2]), center - Offset(radius * .1f, radius * .12f), radius * .5f), radius * .31f, center)
-    drawCircle(Color.White.copy(alpha = .2f), radius * .3f, center, style = Stroke(.7.dp.toPx()))
-    val pointerStart = Offset(center.x - radius - 3.dp.toPx(), center.y)
-    val pointerEnd = Offset(center.x - radius * .85f, center.y)
-    drawLine(Color.Black.copy(alpha = .45f), pointerStart + Offset(0f, 2.dp.toPx()), pointerEnd + Offset(0f, 2.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
-    drawLine(pointer, pointerStart, pointerEnd, 2.dp.toPx(), StrokeCap.Round)
+    // The pointer sits outside the rim, so it shows against every finish.
+    val edge = center.x - radius
+    drawLine(pointer, Offset(edge - 12.5.dp.toPx(), center.y), Offset(edge - 4.5.dp.toPx(), center.y), 3.dp.toPx(), StrokeCap.Round)
 }
