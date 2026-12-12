@@ -53,22 +53,25 @@ internal fun recipeDetailCells(recipe: Recipe): List<Cell> = listOfNotNull(
 @Composable
 internal fun StepNote(text: String, modifier: Modifier = Modifier, strong: Boolean = false) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.StickyNote2, null, Modifier.padding(top = 2.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The icon sits mid-height on the note's first line at any text size.
+        Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.StickyNote2, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text(text, style = MaterialTheme.typography.bodyMedium.let { if (strong) it.copy(fontWeight = FontWeight.SemiBold) else it })
     }
 }
 
-/** The recipe's source, opened in the browser. Only http and https addresses open. */
+/** The recipe's source, opened in the browser. Only http and https addresses open. A long address is cut short and keeps its icon. */
 @Composable
-internal fun SourceLink(url: String) {
+internal fun SourceLink(url: String, modifier: Modifier = Modifier) {
     if (!webAddress(url)) return
     val context = LocalContext.current
     val address = url.trim()
     val host = runCatching { java.net.URI(address).host.removePrefix("www.") }.getOrDefault(address)
     SoftTextButton(onClick = {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { }
-    }, modifier = Modifier.semantics { contentDescription = "Open the recipe's source, $host" }) {
-        Text(host)
+    }, modifier = modifier.semantics { contentDescription = "Open the recipe's source, $host" }) {
+        Text(host, Modifier.weight(1f, fill = false), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Spacer(Modifier.width(6.dp))
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))
     }

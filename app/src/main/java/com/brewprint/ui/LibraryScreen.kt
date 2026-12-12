@@ -247,28 +247,25 @@ fun LibraryScreen(
                 SoftButton(shape = MaterialTheme.shapes.small, onClick = { settingText = grinder.lastSetting?.toString() ?: ""; settingDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Update last recorded setting") }
             }
             if (recipe != null && kind == "recipes") {
-                val ice = recipe.iceGrams?.takeIf { recipe.drinkStyle == DrinkStyle.ICED }
-                Text("${formatAmount(recipe.dose)} g · ${formatAmount(recipe.totalWater)} g water" + (ice?.let { " + ${formatAmount(it)} g ice" } ?: "") + " · 1:${formatRatio(recipe.computedRatio)}" +
-                    (recipe.overallRatio?.let { " · 1:${formatRatio(it)} with ice" } ?: ""), style = MaterialTheme.typography.titleLarge)
-                val facts = recipeFacts(recipe)
-                if (facts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach { Tag(it) } }
-                SourceLink(recipe.sourceUrl)
-                if (onBrewWith != null && !recipe.archived) BrewWithAction("Brew with this recipe", state.draft != null, onResumeBrew) { onBrewWith(null, recipe.id) }
-                if (onOpenBrew != null && onBrews != null) BrewsSection(brews.filter { it.recipe.id == recipe.id }, claudeNotes, { recipeRowText(it, recipe) }, onOpenBrew) { onBrews(BrewsOf("recipe", recipe.id)) }
-                SectionTitle("Pours")
-                recipe.schedule().forEachIndexed { index, scheduled ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${formatDuration(scheduled.startSeconds)} · ${scheduled.pulse.label.ifBlank { "Pulse ${index + 1}" }}", style = MaterialTheme.typography.titleMedium)
-                            Text("Add ${formatAmount(scheduled.pulse.water)} g · Pour to ${formatAmount(scheduled.cumulativeWater)} g total")
-                            Text("Pour ${scheduled.pulse.pourSeconds} s" + if (index < recipe.pulses.lastIndex) " · Wait ${scheduled.pulse.waitSeconds} s" else "")
-                            scheduled.pulse.notes.takeIf { it.isNotBlank() }?.let { StepNote(it) }
-                        }
+                // Sections sit 28 dp apart and a heading 12 dp above its card, so this page spaces itself.
+                Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        RecipeSummary(recipe)
+                        if (onBrewWith != null && !recipe.archived) BrewWithAction("Brew with this recipe", state.draft != null, onResumeBrew) { onBrewWith(null, recipe.id) }
+                    }
+                    val made = brews.filter { it.recipe.id == recipe.id }
+                    if (onOpenBrew != null && onBrews != null && made.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BrewsSection(made, claudeNotes, { recipeRowText(it, recipe) }, onOpenBrew) { onBrews(BrewsOf("recipe", recipe.id)) }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionTitle("Pours")
+                        RecipePours(recipe)
+                    }
+                    if (recipe.notes.isNotBlank() || webAddress(recipe.sourceUrl)) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        DetailLine("Preparation notes", recipe.notes)
+                        RecipeSource(recipe.sourceUrl)
                     }
                 }
-                val last = recipe.schedule().lastOrNull()
-                last?.let { Text("Scheduled pours end at ${formatDuration(it.startSeconds + it.pulse.pourSeconds)}. Allow for drawdown.") }
-                DetailLine("Preparation notes", recipe.notes)
             }
         }
     } else if (view.section == "archived") {
@@ -363,7 +360,13 @@ fun LibraryScreen(
 /** "Brew with this recipe" or "Brew with these beans"; while a brew is in progress, the way back to it instead. */
 @Composable
 private fun BrewWithAction(label: String, inProgress: Boolean, onResume: () -> Unit, onStart: () -> Unit) {
-    PrimaryAction(label, enabled = !inProgress, icon = Icons.Outlined.PlayArrow, onClick = onStart)
+    // The icon goes once it would push the label onto a second line, as with very large text.
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(label, style, softWrap = false).size.width.toDp() } + 76.dp <= maxWidth
+        PrimaryAction(label, enabled = !inProgress, icon = Icons.Outlined.PlayArrow.takeIf { fits }, onClick = onStart)
+    }
     if (inProgress) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("A brew is already in progress.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         SoftTextButton(onClick = onResume) { Text("Resume brew") }
