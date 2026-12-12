@@ -295,6 +295,11 @@ class UiScreenshotTest {
         capture("dial-light", dialog = true)
         compose.runOnIdle { appearance = Appearance.DARK }
         capture("dial-dark", dialog = true)
+        compose.runOnIdle { appearance = Appearance.LIGHT }
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        capture("dial-typing", dialog = true)
+        compose.onNode(hasSetTextAction()).performTextReplacement("240")
+        capture("dial-typing-out-of-range", dialog = true)
     }
 
     @Test
@@ -305,7 +310,10 @@ class UiScreenshotTest {
             BrewprintTheme(Appearance.LIGHT) { GrinderDial(200, 24, DialFinish.METAL, {}, {}, {}) }
         }
         capture("dial-narrow-large-font", dialog = true)
-        compose.onNode(hasText("Enter value, ticks") and hasSetTextAction()).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText("200") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("201")
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText("Enter whole ticks from 0 to 200. This brew uses 200 ticks.").assertIsDisplayed()
         capture("dial-narrow-large-font-input", dialog = true)
     }
 
