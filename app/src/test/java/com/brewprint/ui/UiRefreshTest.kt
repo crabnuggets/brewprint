@@ -225,16 +225,18 @@ class UiRefreshTest {
         seedSavedBrew()
         tap("New brew")
         tap("Adjust")
-        field("Enter value, ticks").performScrollTo().performTextReplacement("201")
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("201")
         tap("Close")
-        // An invalid entry stays in the dial; the brew keeps its last valid setting.
+        // An invalid entry never leaves the dial; the brew keeps its last valid setting.
         compose.onNodeWithText("Use this plan").assertIsDisplayed().assertIsEnabled()
         compose.runOnIdle {
             assertEquals(24, repository.state.value.draft?.setting)
             assertEquals(24, repository.state.value.grinders.single().lastSetting)
         }
         tap("Adjust")
-        field("Enter value, ticks").performScrollTo().performTextReplacement("200")
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("200")
         tap("Close")
         compose.runOnIdle {
             assertEquals(200, repository.state.value.draft?.setting)

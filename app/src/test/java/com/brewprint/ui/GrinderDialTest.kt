@@ -1,6 +1,9 @@
 package com.brewprint.ui
 
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -56,9 +59,15 @@ class GrinderDialTest {
                 GrinderDial(24, 24, DialFinish.METAL, settings::add, {}, {})
             }
         }
-        val field = compose.onNode(hasText("Enter value, ticks") and hasSetTextAction())
+        // The number beside the wheel is the only place to type: no text field shows until it is tapped.
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Enter value, ticks").assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        val field = compose.onNode(hasSetTextAction())
+        field.assertIsFocused().assertTextEquals("24")
+        compose.onNodeWithText("0\u2013200").assertExists()
         for (invalid in listOf("-1", "201", "24.0", "24.5", "1e1", "abc", "")) {
-            field.performScrollTo().performTextReplacement(invalid)
+            field.performTextReplacement(invalid)
             field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
             // An invalid entry never reaches the brew, so it keeps its last valid setting.
             compose.runOnIdle { assertTrue(settings.isEmpty()) }
@@ -70,7 +79,48 @@ class GrinderDialTest {
         }
         field.performTextReplacement("")
         field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        compose.onNodeWithText("Enter whole ticks from 0 to 200. This brew uses 200 ticks.").assertExists()
+        compose.onNodeWithText("0\u2013200").assertDoesNotExist()
         compose.runOnIdle { assertEquals(200, settings.last()) }
+        // Done ends typing and shows the brew's last valid setting again.
+        field.performImeAction()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("200") and hasText("ticks")).assertExists()
+        compose.onNodeWithText("0\u2013200").assertExists()
+        compose.runOnIdle { assertEquals(200, settings.last()) }
+    }
+
+    @Test fun `turning the wheel ends typing and replaces the typed number`() {
+        var setting by mutableStateOf<Int?>(24)
+        compose.setContent {
+            BrewprintTheme(Appearance.LIGHT) {
+                GrinderDial(setting, 24, DialFinish.METAL, { setting = it }, {}, {})
+            }
+        }
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("240")
+        adjust("Increase grind setting", changed = true)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("25") and hasText("ticks")).assertExists()
+        compose.runOnIdle { assertEquals(25, setting) }
+        // At the end of the range the wheel cannot change the setting, but it still ends typing.
+        compose.runOnIdle { setting = 200 }
+        compose.onNode(hasClickAction() and hasText("200") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("201")
+        adjust("Increase grind setting", changed = false)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText("200") and hasText("ticks")).assertExists()
+    }
+
+    @Test fun `a setting not chosen yet starts empty without an error`() {
+        compose.setContent {
+            BrewprintTheme(Appearance.LIGHT) {
+                GrinderDial(null, null, DialFinish.METAL, {}, {}, {})
+            }
+        }
+        compose.onNode(hasClickAction() and hasText("\u2014") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).assertTextEquals("").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error).not())
+        compose.onNodeWithText("0\u2013200").assertExists()
     }
 
     @Test fun `wheel exposes accessible adjustments without visible increase decrease buttons`() {

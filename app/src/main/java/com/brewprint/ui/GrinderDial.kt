@@ -2,21 +2,32 @@ package com.brewprint.ui
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,8 +36,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -42,13 +56,16 @@ import kotlin.math.*
 fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (Int?) -> Unit, onFinish: (DialFinish) -> Unit, onDismiss: () -> Unit) {
     val view = LocalView.current
     var pendingValue by remember(value) { mutableStateOf(value) }
-    var input by rememberSaveable { mutableStateOf(value?.toString().orEmpty()) }
+    // Tapping the number beside the wheel types it in place; nothing else in the dial takes text.
+    var editing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(TextFieldValue()) }
     val currentChange by rememberUpdatedState(onValue)
     val setValue: (Int) -> Boolean = { requested ->
         val next = requested.coerceIn(MIN_GRIND_SETTING, MAX_GRIND_SETTING)
+        // Turning the wheel ends typing, even at the end of the range where the setting cannot change.
+        editing = false
         if (next == pendingValue) false else {
             pendingValue = next
-            input = next.toString()
             currentChange(next)
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             true
@@ -57,11 +74,11 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
     val tick: (Int) -> Boolean = { direction ->
         val previous = (pendingValue ?: MIN_GRIND_SETTING).coerceIn(MIN_GRIND_SETTING, MAX_GRIND_SETTING)
         val next = (previous + direction).coerceIn(MIN_GRIND_SETTING, MAX_GRIND_SETTING)
-        if (next == previous) false else setValue(next)
+        if (next == previous) { editing = false; false } else setValue(next)
     }
-    LaunchedEffect(value) {
-        if (value != null && parseGrindSetting(input) != value) input = value.toString()
-    }
+    // Invalid text shows its error while it is typed; the brew keeps its last valid setting, and leaving the number shows that setting again.
+    val problem = if (editing && parseGrindSetting(typed.text) == null && (typed.text.isNotEmpty() || pendingValue != null))
+        "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." + (pendingValue?.let { " This brew uses $it ticks." } ?: "") else null
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 720.dp),
@@ -78,11 +95,45 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
                     val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.3f
                     val readout: @Composable () -> Unit = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(pendingValue?.toString() ?: "\u2014", Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp), fontWeight = FontWeight.Medium)
-                                Text("ticks", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
+                            val number = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                            if (editing) {
+                                val focus = remember { FocusRequester() }
+                                var focused by remember { mutableStateOf(false) }
+                                val line = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                Row(Modifier.heightIn(min = 56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BasicTextField(
+                                        typed,
+                                        { next -> typed = next; parseGrindSetting(next.text)?.takeIf { it != pendingValue }?.let { pendingValue = it; onValue(it) } },
+                                        Modifier.alignByBaseline().weight(1f, fill = false).width(IntrinsicSize.Min).widthIn(min = 24.dp).focusRequester(focus)
+                                            .onFocusChanged { if (it.isFocused) focused = true else if (focused) editing = false }
+                                            .drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx()) }
+                                            .semantics { contentDescription = "Grind setting, ticks"; if (problem != null) error(problem) },
+                                        textStyle = number,
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(onDone = { editing = false }),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                                    )
+                                    Text("ticks", Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyLarge)
+                                }
+                                LaunchedEffect(Unit) { focus.requestFocus() }
+                            } else {
+                                Row(
+                                    Modifier.heightIn(min = 56.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Type a value", role = Role.Button) {
+                                        val text = pendingValue?.toString().orEmpty()
+                                        typed = TextFieldValue(text, TextRange(text.length))
+                                        editing = true
+                                    },
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(pendingValue?.toString() ?: "\u2014", Modifier.alignByBaseline(), style = number)
+                                    Text("ticks", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
+                                    // The pencil marks a number that can be typed, as on the brew sheet's coffee weight.
+                                    Icon(Icons.Outlined.Edit, null, Modifier.padding(start = 2.dp).size(18.dp).align(Alignment.CenterVertically), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            Text("$MIN_GRIND_SETTING\u2013$MAX_GRIND_SETTING", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            if (problem != null) Text(problem, Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            else Text("$MIN_GRIND_SETTING\u2013$MAX_GRIND_SETTING", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (stacked) {
@@ -97,14 +148,6 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
                         }
                     }
                 }
-                Box(Modifier.padding(horizontal = 20.dp)) { LibraryField(
-                    input,
-                    // Invalid text stays in the field with its error; the brew keeps its last valid setting.
-                    { text -> input = text; parseGrindSetting(text)?.let { pendingValue = it; onValue(it) } },
-                    "Enter value, ticks",
-                    KeyboardType.Number,
-                    error = if (parseGrindSetting(input) == null) "Enter whole ticks from $MIN_GRIND_SETTING to $MAX_GRIND_SETTING." + (pendingValue?.let { " This brew uses $it ticks." } ?: "") else null,
-                ) }
                 Text("Last recorded setting: ${lastSetting?.let { "$it ticks" } ?: "Not recorded"}", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Text("Wheel finish", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelLarge)
                 FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,7 +159,7 @@ fun GrinderDial(value: Int?, lastSetting: Int?, finish: DialFinish, onValue: (In
                                 DialFinish.MATTE -> "Matte black"
                                 DialFinish.GLASS -> "Frosted glass"
                             })
-                        }, leadingIcon = if (finish == material) ({ Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
+                        }, leadingIcon = if (finish == material) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
                     }
                 }
             }

@@ -173,7 +173,8 @@ class BrewJourneyTest {
         compose.onNodeWithText("Repeat").assertIsEnabled()
         tap("New brew")
         tap("Adjust")
-        compose.onNodeWithText("Enter value, ticks").performTextReplacement("25")
+        compose.onNode(hasClickAction() and hasText("24") and hasText("ticks")).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("25")
         tap("Close")
         compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertEquals(25, repository.state.value.draft?.setting) }

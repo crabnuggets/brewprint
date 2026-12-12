@@ -133,7 +133,8 @@ The exact gesture, rotation direction, dismissal interaction, and location of th
 
 ### Proposed behavior and constraints
 
-- Display the selected whole-tick value and its unit beside the wheel.
+- Display the selected whole-tick value and its unit beside the wheel. The value is also where it is typed: it carries a pencil, and tapping it puts a cursor in the number and opens the number keyboard. There is no separate text field. The wheel follows each valid value as it is typed. Done on the keyboard, turning the wheel, or closing the dial ends typing.
+- While the typed number is not a whole tick in range, the error takes the place of the range under it and the form or draft keeps its last valid setting. Ending typing shows that setting again. A setting not chosen yet reads "—" and starts empty, with no error until something is typed.
 - Keep the same precise tick behavior across all selectable wheel materials. A material choice changes its appearance.
 - Keep the adjustment local to the current form or brew draft. Existing save and discard rules determine when it updates the grinder's last recorded setting.
 - Preserve the distinction between a historical brew's setting and the grinder's last recorded setting when repeating a brew.
