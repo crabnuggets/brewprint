@@ -23,7 +23,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Setup shows the last brew of the chosen beans with its "Next time", and the brew sheet repeats the reminder. */
+/** Setup shows the last brew of the chosen beans and recipe with its "Next time", and the brew sheet repeats the reminder. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -36,6 +36,7 @@ class NextTimeAtSetupJourneyTest {
     private val kenya = Beans(name = "Kenya washed", roaster = "Sample Roaster")
     private val filter = Recipe(name = "Three-pulse filter", dose = 15.0, pulses = listOf(Pulse(water = 60.0, pourSeconds = 10, waitSeconds = 30), Pulse(water = 90.0, pourSeconds = 20, waitSeconds = 20), Pulse(water = 90.0, pourSeconds = 20)))
     private val iced = Recipe(name = "Iced pour-over", dose = 20.0, pulses = listOf(Pulse(water = 200.0, pourSeconds = 40)))
+    private val hot = filter.copy(id = newId(), name = "Single pour")
     private val hand = Grinder(name = "Hand grinder", lastSetting = 24)
     private val comandante = Grinder(name = "Comandante", lastSetting = 18)
     private val reminder = "Try one tick finer"
@@ -70,6 +71,7 @@ class NextTimeAtSetupJourneyTest {
         repository.setDefaultGrinder(hand.id).getOrThrow()
         repository.upsertRecipe(filter).getOrThrow()
         repository.upsertRecipe(iced).getOrThrow()
+        repository.upsertRecipe(hot).getOrThrow()
         repository.saveBeans(ethiopia, null).getOrThrow()
         repository.saveBeans(kenya, null).getOrThrow()
         repository.setExperiments(Experiments(theme)).getOrThrow()
@@ -93,6 +95,11 @@ class NextTimeAtSetupJourneyTest {
         card().assertExists()
     }
 
+    private fun chooseRecipe(recipe: Recipe) {
+        compose.onNodeWithText("Recipe").performClick()
+        compose.onNodeWithText(recipe.name).performClick()
+    }
+
     // The card is one stop for screen readers, so its words are read from what they hear.
     private fun card() = compose.onNode(hasClickAction() and hasContentDescription("Last brew with these beans", substring = true))
     private fun spoken() = card().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
@@ -107,7 +114,7 @@ class NextTimeAtSetupJourneyTest {
         // The grind setting still starts where the dial sits: the grinder's last recorded setting.
         compose.onNodeWithContentDescription("Grind setting, 26 ticks").assertExists()
         // The recipe is the one chosen now, so it isn't named. The card opens the brew; the offer is its own button.
-        assertEquals("Last brew with these beans, $day, Hand grinder, 22 ticks. Next time: $reminder", spoken())
+        assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $reminder", spoken())
         assertEquals("Open brew", card().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         capture("setup-last-brew")
         compose.onNodeWithText("Use 22 ticks").assert(hasClickAction()).performClick()
@@ -181,15 +188,41 @@ class NextTimeAtSetupJourneyTest {
         compose.onNodeWithText("Most recent brew").assertExists()
     }
 
-    @Test fun `another grinder's ticks are a fact only, and another recipe is named`() {
+    @Test fun `another grinder's ticks are a fact only`() {
         open(repository {
-            brew(ethiopia, iced, comandante, 22, 9, reminder)
+            brew(ethiopia, filter, comandante, 22, 9, reminder)
             brew(kenya, filter, hand, 26, 1)
         })
         newBrewWithEthiopia()
         compose.onNodeWithText("Use 22 ticks").assertDoesNotExist()
-        assertEquals("Last brew with these beans, $day, Comandante, 22 ticks, Iced pour-over. Next time: $reminder", spoken())
+        assertEquals("Last brew with these beans and recipe, $day, Comandante, 22 ticks. Next time: $reminder", spoken())
         capture("setup-other-grinder")
+    }
+
+    @Test fun `the card follows the recipe, and another recipe's ticks and reminder never reach this brew`() {
+        open(repository {
+            brew(ethiopia, filter, hand, 22, 9, reminder)
+            brew(ethiopia, iced, hand, 16, 1, "Stop pour 1 at 40 g")
+        })
+        newBrewWithEthiopia()
+        // The iced brew is newer and left the grinder at 16, but the card keeps to the recipe chosen.
+        chooseRecipe(filter)
+        compose.onNodeWithContentDescription("Grind setting, 16 ticks").assertExists()
+        assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $reminder", spoken())
+        compose.onNodeWithText("Use 22 ticks").performClick()
+        chooseRecipe(iced)
+        assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 16 ticks. Next time: Stop pour 1 at 40 g", spoken())
+        // Offered by the card, and by the grind panel as the grinder's last recorded setting.
+        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(2)
+        // With a recipe these beans haven't had, the card is a fact about another recipe: only the panel offers ticks, and no reminder on the sheet.
+        chooseRecipe(hot)
+        assertEquals("Last brew with these beans, yesterday, Hand grinder, 16 ticks, Iced pour-over. Next time: Stop pour 1 at 40 g", spoken())
+        compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
+        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(1)
+        capture("setup-other-recipe")
+        compose.onNodeWithText("Use this plan").performClick()
+        compose.onNodeWithText("Brew sheet").assertExists()
+        compose.onNodeWithText("Stop pour 1 at 40 g").assertDoesNotExist()
     }
 
     @Test fun `without a reminder the card shows its facts, and the sheet adds nothing`() {
@@ -199,7 +232,7 @@ class NextTimeAtSetupJourneyTest {
         })
         newBrewWithEthiopia()
         compose.onNodeWithText("Use 24 ticks").assertDoesNotExist()
-        assertEquals("Last brew with these beans, yesterday, Hand grinder, 24 ticks", spoken())
+        assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 24 ticks", spoken())
         capture("setup-no-reminder")
         compose.onNodeWithText("Use this plan").performClick()
         compose.onNodeWithText("Brew sheet").assertExists()
@@ -215,7 +248,7 @@ class NextTimeAtSetupJourneyTest {
         open(repository)
         newBrewWithEthiopia()
         // Claude's own reminder waits for its review.
-        assertEquals("Last brew with these beans, yesterday, Hand grinder, 22 ticks. Notes from Claude to review", spoken())
+        assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 22 ticks. Notes from Claude to review", spoken())
         capture("setup-claude-notes")
         // Saved, the notes' reminder is the brew's own.
         compose.runOnIdle {
@@ -223,7 +256,7 @@ class NextTimeAtSetupJourneyTest {
             repository.saveDraftedNotes(brewId, repository.state.value.journalDrafts.single().journal).getOrThrow()
         }
         compose.waitForIdle()
-        assertEquals("Last brew with these beans, yesterday, Hand grinder, 22 ticks. Next time: Claude's reminder", spoken())
+        assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 22 ticks. Next time: Claude's reminder", spoken())
     }
 
     @Test fun `first brew of new beans shows no card`() {
@@ -245,7 +278,7 @@ class NextTimeAtSetupJourneyTest {
         open(repository)
         compose.runOnIdle { repository.repeatBrew(repository.state.value.brews.single { it.setting == 20 }.id).getOrThrow() }
         compose.onNodeWithText("Brew in progress").performClick()
-        assertEquals("Last brew with these beans, ${brewDay(at(2), withTime = false)}, Hand grinder, 22 ticks. Next time: $reminder", spoken())
+        assertEquals("Last brew with these beans and recipe, ${brewDay(at(2), withTime = false)}, Hand grinder, 22 ticks. Next time: $reminder", spoken())
         // The repeat chose 20; the grind panel offers the recorded 26 and the card the last brew's 22.
         compose.onNodeWithText("Use 26 ticks").assertExists()
         compose.onNodeWithText("Use 22 ticks").assertExists()
@@ -280,7 +313,7 @@ class NextTimeAtSetupJourneyTest {
             dismissScaleOffer().getOrThrow()
         }, fontScale = 1.5f)
         newBrewWithEthiopia()
-        assertEquals("Last brew with these beans, $day, Hand grinder, 22 ticks. Next time: $long", spoken())
+        assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $long", spoken())
         capture("setup-last-brew-narrow")
         compose.onNodeWithText("Use 22 ticks").performScrollTo().assertIsDisplayed()
         capture("setup-last-brew-narrow-offer")
@@ -306,15 +339,20 @@ class NextTimeAtSetupJourneyTest {
         capture("sheet-next-time-blueprint")
     }
 
-    @Test fun `the last brew is the newest of those beans, from saved notes only`() {
+    @Test fun `the last brew is the newest of those beans with that recipe, or with any`() {
         val brews = listOf(
             BrewRecord(id = "old", startedAt = 1, beans = ethiopia, grinder = hand, setting = 20, recipe = filter, journal = Journal(nextTime = "old")),
             BrewRecord(id = "other", startedAt = 3, beans = kenya, grinder = hand, setting = 26, recipe = filter),
             BrewRecord(id = "new", startedAt = 2, beans = ethiopia, grinder = hand, setting = 22, recipe = filter),
         )
-        assertEquals("new", lastBrewOf(brews, ethiopia.id)?.id)
-        assertEquals("other", lastBrewOf(brews.reversed(), kenya.id)?.id)
-        assertNull(lastBrewOf(brews, "unknown"))
-        assertNull(lastBrewOf(brews, null))
+        assertEquals("new", lastBrewOf(brews, ethiopia.id, filter.id)?.id)
+        assertEquals("other", lastBrewOf(brews.reversed(), kenya.id, filter.id)?.id)
+        // The recipe chosen wins over a newer brew of another; without one, the newest of any stands in.
+        val withIced = brews + BrewRecord(id = "iced", startedAt = 4, beans = ethiopia, grinder = hand, setting = 16, recipe = iced)
+        assertEquals("new", lastBrewOf(withIced, ethiopia.id, filter.id)?.id)
+        assertEquals("iced", lastBrewOf(withIced, ethiopia.id, hot.id)?.id)
+        assertEquals("iced", lastBrewOf(withIced, ethiopia.id, null)?.id)
+        assertNull(lastBrewOf(brews, "unknown", filter.id))
+        assertNull(lastBrewOf(brews, null, filter.id))
     }
 }
