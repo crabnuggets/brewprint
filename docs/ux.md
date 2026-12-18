@@ -177,7 +177,7 @@ The brew sheet presents a static schedule with elapsed start times, per-pulse am
 
 An illustrative 15 g, 1:16 recipe has three pulses. Pour 60 g over 10 seconds, then wait 30 seconds. At 0:40, pour another 90 g over 20 seconds, then wait 20 seconds. At 1:20, pour the final 90 g over 20 seconds. The cumulative amounts are 60 g, 150 g, and 240 g. Scheduled pouring ends at 1:40.
 
-Above the schedule, the plan card shows the beans, the recipe, the dose, ratio and water, and the grinder and its ticks. When the last brew with these beans and recipe has a "Next time" reminder, the card ends with it, cut at two lines with an ellipsis so the first pour stays in view. On a scale brew it stays in the plan card, above the scale steps. It isn't shown while the timer runs or on Finish brew.
+Above the schedule, the plan card shows the beans, the recipe, the dose, ratio and water, and the grinder and its ticks. When the last brew with these beans and recipe has a "Next time" reminder, the card ends with it, cut at two lines with an ellipsis so the first pour stays in view. A reminder from a brew with another recipe isn't shown here. On a scale brew it stays in the plan card, above the scale steps. It isn't shown while the timer runs or on Finish brew.
 
 These numbers demonstrate the UI and calculations; they are not a recommended recipe. Final drawdown can continue after the scheduled pours. The app does not treat the end of the last pour as the completion of the brew. The user decides when to tap "Finish brew".
 
