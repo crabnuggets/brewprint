@@ -126,7 +126,7 @@ internal fun BrewsSection(brews: List<BrewRecord>, claudeNotes: Set<String>, tex
 
 /** A brew row's lines in "Brews" and under the grind history: its title, its facts after [lead], and its notes. */
 @Composable
-internal fun BrewRowLines(brew: BrewRecord, row: RowText, lead: String, claudeNote: Boolean, modifier: Modifier = Modifier) {
+internal fun BrewRowLines(brew: BrewRecord, row: RowText, lead: String?, claudeNote: Boolean, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(row.title, style = MaterialTheme.typography.titleMedium)
         BrewFacts(row, lead)

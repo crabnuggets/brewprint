@@ -69,7 +69,7 @@ class LibraryNav(section: String? = null, detailId: String? = null) {
     var detailId by mutableStateOf(detailId)
     /** A draft a notification asked to review; the Library opens it, or stays on its hub when the draft is gone. */
     var draftRequest by mutableStateOf<String?>(null)
-    /** The grinder and brew picked in a beans' grind history, kept while a brew record opens above it. */
+    /** What is picked in a beans' grind history, kept while a brew record opens above it. */
     var grindPick by mutableStateOf<GrindPick?>(null)
 
     /** Back to the hub. */
@@ -79,8 +79,8 @@ class LibraryNav(section: String? = null, detailId: String? = null) {
     fun shows(kind: String, id: String) = detailId == id && kindOf(section) == kind
 
     companion object {
-        val Saver = androidx.compose.runtime.saveable.listSaver<LibraryNav, String?>({ listOf(it.section, it.detailId, it.grindPick?.beansId, it.grindPick?.grinderId, it.grindPick?.brewId) },
-            { LibraryNav(it[0], it[1]).apply { grindPick = it[2]?.let { beansId -> GrindPick(beansId, it[3], it[4]) } } })
+        val Saver = androidx.compose.runtime.saveable.listSaver<LibraryNav, String?>({ listOf(it.section, it.detailId, it.grindPick?.beansId, it.grindPick?.grinderId, it.grindPick?.brewId, it.grindPick?.recipeId, "all".takeIf { _ -> it.grindPick?.all == true }) },
+            { LibraryNav(it[0], it[1]).apply { grindPick = it[2]?.let { beansId -> GrindPick(beansId, it[3]!!, it.getOrNull(5), it[4], it.getOrNull(6) != null) } } })
     }
 }
 
@@ -228,7 +228,7 @@ fun LibraryScreen(
                 if (onOpenBrew != null && onBrews != null) {
                     val grinderNamed = severalGrinders(brews, beans.id)
                     BrewsSection(brews.filter { it.beans.id == beans.id }, claudeNotes, { beansRowText(it, grinderNamed) }, onOpenBrew) { onBrews(BrewsOf("beans", beans.id)) }
-                    GrindSection(beans, brews, state.grinders, claudeNotes, { beansRowText(it, grinderNamed) }, place.grindPick, { place.grindPick = it }, onOpenBrew)
+                    GrindSection(beans, brews, state.grinders, state.recipes, claudeNotes, place.grindPick, { place.grindPick = it }, onOpenBrew)
                 }
                 DetailLine("Origin", beans.origin)
                 DetailLine("Variety / cultivar", beans.variety)

@@ -98,7 +98,7 @@ A grinder-specific adjustment recorded in ticks relative to that grinder's refer
 _Avoid_: Universal coarseness
 
 **Grind history**:
-One grinder's recorded grind settings for one beans, by days off roast, bag by bag.
+The recorded grind settings for one beans on one grinder, recipe by recipe, by days off roast and bag by bag.
 _Avoid_: Grind trend, analytics
 
 **Expected tasting notes**:
