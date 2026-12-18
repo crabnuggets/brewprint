@@ -212,12 +212,13 @@ class NextTimeAtSetupJourneyTest {
         compose.onNodeWithText("Use 22 ticks").performClick()
         chooseRecipe(iced)
         assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 16 ticks. Next time: Stop pour 1 at 40 g", spoken())
-        compose.onNodeWithText("Use 16 ticks").assertExists()
-        // With a recipe these beans haven't had, the card is a fact about another recipe: nothing to use, and no reminder on the sheet.
+        // Offered by the card, and by the grind panel as the grinder's last recorded setting.
+        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(2)
+        // With a recipe these beans haven't had, the card is a fact about another recipe: only the panel offers ticks, and no reminder on the sheet.
         chooseRecipe(hot)
         assertEquals("Last brew with these beans, yesterday, Hand grinder, 16 ticks, Iced pour-over. Next time: Stop pour 1 at 40 g", spoken())
         compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
-        compose.onNodeWithText("Use 16 ticks").assertDoesNotExist()
+        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(1)
         capture("setup-other-recipe")
         compose.onNodeWithText("Use this plan").performClick()
         compose.onNodeWithText("Brew sheet").assertExists()
