@@ -440,7 +440,7 @@ Use numeric keyboards for quantities and durations, readable unit labels, and in
 - A brew made before a recipe's ratio was edited shows "Ratio 1:15" on that recipe's rows; the others show no ratio.
 - A record opened from History opens its beans above it, and Back returns to the record. A record opened from those beans' page goes back to that page instead.
 - Deleting the last brew in a batch's list leaves "No brews left." with Undo.
-- Beans with 3 dated brews on one grinder show "Grind"; with 2 they don't.
+- Beans with 3 brews on one grinder show "Grind"; with 2 they don't.
 - Beans brewed on two grinders never draw both grinders' settings in one chart, and their rows name the grinder.
 - A beans' grind history keeps each recipe's settings apart: three recipes show, "See all" lists the rest, and one chart is open at a time.
 - After "Bought again", before any brew, the grind history marks each recipe's setting "last bag" and draws that bag alone.

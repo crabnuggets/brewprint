@@ -19,8 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -268,6 +270,8 @@ private fun GrindChart(recipe: GrindRecipe, selectedId: String?, onSelect: (Stri
     val ring = targetColor()
     val halo = colors.soft
     val measurer = rememberTextMeasurer()
+    // The tap handler below outlives a recomposition, so it reads the newest callback.
+    val select by rememberUpdatedState(onSelect)
     val labelStyle = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant)
     val density = LocalDensity.current
     // The older bag first, so the current one draws over it.
@@ -300,7 +304,7 @@ private fun GrindChart(recipe: GrindRecipe, selectedId: String?, onSelect: (Stri
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }.pointerInput(recipe, width, height) {
             detectTapGestures { tap ->
                 // Of two brews on one spot, the current bag's, drawn on top, is the one tapped.
-                points.asReversed().minWithOrNull(compareBy<Pair<GrindPoint, GrindBag>> { abs(x(it.first.day) - tap.x).roundToInt() }.thenBy { abs(y(it.first.brew.setting) - tap.y) })?.let { onSelect(it.first.brew.id) }
+                points.asReversed().minWithOrNull(compareBy<Pair<GrindPoint, GrindBag>> { abs(x(it.first.day) - tap.x).roundToInt() }.thenBy { abs(y(it.first.brew.setting) - tap.y) })?.let { select(it.first.brew.id) }
             }
         }) {
             tickLabels.forEach { (ticks, label) ->

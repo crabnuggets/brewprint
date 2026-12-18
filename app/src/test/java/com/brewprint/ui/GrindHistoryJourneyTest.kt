@@ -144,6 +144,13 @@ class GrindHistoryJourneyTest {
         row(iced.name).assertState("Collapsed").assert(hasContentDescription("last bag 20 ticks. Next time: $reminder", substring = true))
         row(tetsu.name).assertDoesNotExist()
         capture("grind-recipes")
+        // A tap on the chart keeps the whole list, even one opened after an earlier tap.
+        chart.performScrollTo().performTouchInput { click(centerRight) }
+        compose.onNodeWithText("See all 4 recipes").performScrollTo().performClick()
+        chart.performScrollTo().performTouchInput { click(centerLeft) }
+        stop(3, now, 26).assertIsSelected()
+        row(tetsu.name).assertExists()
+        compose.onNodeWithText("Show fewer").performScrollTo().performClick()
         // Another recipe's chart takes the place of the open one, and a tap on the open row closes it.
         row(iced.name).performScrollTo().performClick()
         row(iced.name).assertState("Expanded")
