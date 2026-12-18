@@ -890,7 +890,7 @@ private fun DraftFlow(initial: BrewDraft, state: AppState, repository: BrewRepos
                 SetupFields(draft, state, { picker = it }, { dial = true }, { discard = true }, onOpenBrew, ::change)
             }
             DraftStage.SHEET -> if (stageView == null) {
-                PlanSummary(draft.beans!!, draft.grinder!!, draft.setting!!, draft.recipe!!, lastBrewOf(state.brews, draft.beans?.id)?.journal?.nextTime, onCorrect = { change(draft.copy(stage = DraftStage.SETUP)) })
+                PlanSummary(draft.beans!!, draft.grinder!!, draft.setting!!, draft.recipe!!, lastBrewOf(state.brews, draft.beans?.id, draft.recipe?.id)?.takeIf { it.recipe.id == draft.recipe?.id }?.journal?.nextTime, onCorrect = { change(draft.copy(stage = DraftStage.SETUP)) })
                 val offer: @Composable () -> Unit = {
                     if (state.scale == null && !state.scaleOfferDismissed) ScaleOffer(onPairScale) { repository.dismissScaleOffer().onFailure { onError(it.message ?: "Couldn't save settings.") } }
                 }
@@ -971,11 +971,6 @@ internal fun ready(draft: BrewDraft, state: AppState): Boolean = draft.beans != 
 private fun SetupFields(draft: BrewDraft, state: AppState, onPick: (String) -> Unit, onDial: () -> Unit, onDiscard: () -> Unit, onOpenBrew: (String) -> Unit, onChange: (BrewDraft) -> Unit) {
     SelectionCard("Beans", draft.beans?.name ?: if (state.beans.none { !it.archived }) "Add beans" else "Choose beans", listOfNotNull(draft.beans?.roaster, roastLine(draft.roastDate)).joinToString(" · "), { onPick("beans") })
     BatchChoice(draft, state, onChange)
-    // The journal feeds the next brew: the newest brew of these beans, with its "Next time". Its ticks are offered only
-    // for the grinder chosen now, since ticks don't carry across grinders.
-    val last = if (beansDeleted(draft, state)) null else lastBrewOf(state.brews, draft.beans?.id)
-    if (last != null) LastBrewCard(last, draft.recipe, state.journalDrafts.any { it.brewId == last.id },
-        use = last.setting.takeIf { last.grinder.id == draft.grinder?.id && it != draft.setting }, onOpen = { onOpenBrew(last.id) }) { onChange(draft.copy(setting = last.setting)) }
     if (beansDeleted(draft, state)) DeletedBeansPanel(state, { onPick("beans") }, onDiscard)
     val archivedBeans = draft.beans != null && state.beans.any { it.id == draft.beans.id && it.archived }
     if (archivedBeans && !draft.allowArchivedBeans) Panel {
@@ -984,6 +979,11 @@ private fun SetupFields(draft: BrewDraft, state: AppState, onPick: (String) -> U
         SoftTextButton(onClick = { onPick("beans") }) { Text("Choose other beans") }
     } else if (archivedBeans) Text("Using archived beans", color = MaterialTheme.colorScheme.onSurfaceVariant)
     SelectionCard("Recipe", draft.recipe?.name ?: if (state.recipes.none { !it.archived }) "Add recipe" else "Choose recipe", null, { onPick("recipes") })
+    // The journal feeds the next brew: the newest brew of these beans with this recipe, and its "Next time". Its ticks are
+    // offered only for the recipe and grinder chosen now, since they carry across neither.
+    val last = if (beansDeleted(draft, state)) null else lastBrewOf(state.brews, draft.beans?.id, draft.recipe?.id)
+    if (last != null) LastBrewCard(last, draft.recipe, state.journalDrafts.any { it.brewId == last.id },
+        use = last.setting.takeIf { last.recipe.id == draft.recipe?.id && last.grinder.id == draft.grinder?.id && it != draft.setting }, onOpen = { onOpenBrew(last.id) }) { onChange(draft.copy(setting = last.setting)) }
     SelectionCard("Grinder", draft.grinder?.name ?: if (state.grinders.none { !it.archived }) "Add grinder" else "Choose grinder", null, { onPick("grinders") })
     val activeGrinder = state.grinders.find { it.id == draft.grinder?.id && !it.archived }
     if (draft.grinder != null && activeGrinder == null) Text("This grinder is archived. Choose an active grinder to continue.", color = MaterialTheme.colorScheme.error)
@@ -1029,7 +1029,7 @@ private fun BatchChoice(draft: BrewDraft, state: AppState, onChange: (BrewDraft)
 }
 
 /**
- * The last brew with the chosen beans: its day, grinder and ticks, its recipe when it isn't the one chosen now, its saved
+ * The last brew with the chosen beans and recipe: its day, grinder and ticks, its recipe when it isn't the one chosen now, its saved
  * "Next time", and whether Claude's notes wait on it. It opens the brew's record. [use], when set, is offered below it,
  * apart from the part that opens the record.
  */
@@ -1038,8 +1038,9 @@ private fun LastBrewCard(brew: BrewRecord, recipe: Recipe?, claudeNotes: Boolean
     val colors = MaterialTheme.colorScheme
     val day = brewDay(brew.startedAt, withTime = false)
     val otherRecipe = brew.recipe.name.takeIf { recipe?.id != brew.recipe.id }
+    val title = if (otherRecipe == null) "Last brew with these beans and recipe" else "Last brew with these beans"
     val nextTime = brew.journal.nextTime.takeIf { it.isNotBlank() }
-    val spoken = listOfNotNull("Last brew with these beans", if (day == "Today" || day == "Yesterday") day.lowercase() else day, brew.grinder.name, "${brew.setting} ticks", otherRecipe).joinToString(", ") +
+    val spoken = listOfNotNull(title, if (day == "Today" || day == "Yesterday") day.lowercase() else day, brew.grinder.name, "${brew.setting} ticks", otherRecipe).joinToString(", ") +
         (nextTime?.let { ". Next time: $it" } ?: "") + (if (claudeNotes) ". Notes from Claude to review" else "")
     Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column {
@@ -1047,7 +1048,7 @@ private fun LastBrewCard(brew: BrewRecord, recipe: Recipe?, claudeNotes: Boolean
                 .clearAndSetSemantics { contentDescription = spoken }.padding(start = 18.dp, top = 18.dp, end = 16.dp, bottom = 18.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Last brew with these beans", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text(title, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Text("$day · ${brew.grinder.name} · ${brew.setting} ticks", style = MaterialTheme.typography.titleMedium)
                     otherRecipe?.let { Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                     nextTime?.let { NextTimeLine(it, modifier = Modifier.padding(top = 4.dp), stackWhenNarrow = true) }

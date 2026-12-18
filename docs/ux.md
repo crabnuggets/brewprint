@@ -44,20 +44,20 @@ Open Brew, tap "New brew", and review the remembered beans, recipe, grinder, and
 
 For a small grind adjustment, change "Grind setting, ticks" in setup. Saving the brew records that value and updates that grinder's last recorded setting. Discarding the draft does neither. The grinder detail screen also has an explicit "Update last recorded setting" action for adjustments made without logging a brew.
 
-"Repeat" on a historical brew copies its saved beans, grinder, tick setting, and recipe plan into a new draft. It shows the old setting even if the grinder's current recorded setting differs. Setup displays both values in that case: the brew's setting, for example 24, with "Last recorded: 26 ticks" and "Use 26 ticks" beneath it. The user chooses the setting before continuing. Repeating never changes the original record. The last brew with these beans is the newest brew of them, as for any brew: repeating an older brew shows the newer one's reminder, and its "Use" offer only when its ticks differ from the repeated setting.
+"Repeat" on a historical brew copies its saved beans, grinder, tick setting, and recipe plan into a new draft. It shows the old setting even if the grinder's current recorded setting differs. Setup displays both values in that case: the brew's setting, for example 24, with "Last recorded: 26 ticks" and "Use 26 ticks" beneath it. The user chooses the setting before continuing. Repeating never changes the original record. The last brew with these beans and recipe is the newest one, as for any brew: repeating an older brew shows the newer one's reminder, and its "Use" offer only when its ticks differ from the repeated setting.
 
-### The last brew with these beans
+### The last brew with these beans and recipe
 
-Under the Beans card, after the batch line and "Change batch" when they show, a card shows the last brew with the chosen beans, so the journal feeds the next brew. It is the newest saved brew of those beans, whatever its recipe, batch or grinder, worked out from the brews each time: deleting, editing, adding or syncing a brew changes it.
+Under the Recipe card, a card shows the last brew with the chosen beans and recipe, so the journal feeds the next brew. It is the newest saved brew with both, whatever its batch or grinder, worked out from the brews each time: choosing another recipe, or deleting, editing, adding or syncing a brew, changes it. When those beans haven't been brewed with that recipe, or no recipe is chosen, it is the newest brew of the beans with any recipe.
 
-- **What it shows.** "Last brew with these beans", then the day as the Brews rows write it ("Today", "Yesterday", "3 Dec", with the year when it isn't this one), the grinder and its ticks ("Hand grinder · 22 ticks"), and the recipe's name only when it isn't the recipe chosen now. Then its saved "Next time" reminder in full, as the most recent brew's card draws it. Without a reminder, the card shows only those facts.
+- **What it shows.** "Last brew with these beans and recipe", then the day as the Brews rows write it ("Today", "Yesterday", "3 Dec", with the year when it isn't this one), the grinder and its ticks ("Hand grinder · 22 ticks"). For a brew with another recipe it says "Last brew with these beans" and names that recipe. Then its saved "Next time" reminder in full, as the most recent brew's card draws it. Without a reminder, the card shows only those facts.
 - **Claude's notes.** Only saved notes count. While Claude's tasting notes wait on that brew, the card adds "Notes from Claude to review"; Claude's own words wait for their review. Unsaved note edits on the phone don't count.
 - **Opening it.** The card opens the brew's record above setup. Back returns to setup as it was, and setup is then kept to resume rather than discarded.
-- **"Use 22 ticks".** When that brew used the grinder chosen now and its setting differs from this brew's, "Use 22 ticks" sits in its own row at the foot of the card, apart from the part that opens the record, and sets this brew's setting. Another grinder's ticks are a fact only, since ticks don't carry across grinders.
+- **"Use 22 ticks".** When that brew used the recipe and grinder chosen now and its setting differs from this brew's, "Use 22 ticks" sits in its own row at the foot of the card, apart from the part that opens the record, and sets this brew's setting. Another grinder's or recipe's ticks are a fact only, since ticks carry across neither.
 - **When it's hidden.** With no beans chosen, beans with no saved brew, and while setup shows "These beans were deleted."
-- **Unchanged.** The grind setting still starts at the grinder's last recorded setting, where the dial sits. The app never reads the reminder's words or adjusts anything from them. There is no "done" state: the next brew of those beans brings its own reminder, or none.
+- **Unchanged.** The grind setting still starts at the grinder's last recorded setting, where the dial sits. The app never reads the reminder's words or adjusts anything from them. There is no "done" state: the next brew with those beans and recipe brings its own reminder, or none.
 - **Narrow screens and large text.** The fact line wraps. Where the reminder would get only a word or two a line beside its label, the label sits above it.
-- **Screen readers.** The card is one stop, "Last brew with these beans, 3 Dec, Hand grinder, 22 ticks. Next time: Try one tick finer", with the action "Open brew". "Use 22 ticks" is its own button.
+- **Screen readers.** The card is one stop, "Last brew with these beans and recipe, 3 Dec, Hand grinder, 22 ticks. Next time: Try one tick finer", with the action "Open brew". "Use 22 ticks" is its own button.
 
 ## Library forms
 
@@ -177,7 +177,7 @@ The brew sheet presents a static schedule with elapsed start times, per-pulse am
 
 An illustrative 15 g, 1:16 recipe has three pulses. Pour 60 g over 10 seconds, then wait 30 seconds. At 0:40, pour another 90 g over 20 seconds, then wait 20 seconds. At 1:20, pour the final 90 g over 20 seconds. The cumulative amounts are 60 g, 150 g, and 240 g. Scheduled pouring ends at 1:40.
 
-Above the schedule, the plan card shows the beans, the recipe, the dose, ratio and water, and the grinder and its ticks. When the last brew with these beans has a "Next time" reminder, the card ends with it, cut at two lines with an ellipsis so the first pour stays in view. On a scale brew it stays in the plan card, above the scale steps. It isn't shown while the timer runs or on Finish brew.
+Above the schedule, the plan card shows the beans, the recipe, the dose, ratio and water, and the grinder and its ticks. When the last brew with these beans and recipe has a "Next time" reminder, the card ends with it, cut at two lines with an ellipsis so the first pour stays in view. On a scale brew it stays in the plan card, above the scale steps. It isn't shown while the timer runs or on Finish brew.
 
 These numbers demonstrate the UI and calculations; they are not a recommended recipe. Final drawdown can continue after the scheduled pours. The app does not treat the end of the last pour as the completion of the brew. The user decides when to tap "Finish brew".
 
@@ -343,7 +343,7 @@ Keep the roaster's expected notes behind "View roaster's notes" during entry, so
 
 Offer an optional text field labeled "As it cools" with the prompt "Did anything change as you kept drinking?" Keep one editable journal per brew in this version; separate timed tasting entries and temperature measurements are outside scope.
 
-On the saved record, show the user's written impression first, followed by only the guided fields they filled in and their "Next time" reminder. Keep preparation details below the journal. The latest brew's "Next time" also shows on Brew's most recent brew card, and the newest brew of the chosen beans shows its reminder in setup and on the brew sheet. History rows may show a one-line excerpt of the written impression; an empty journal displays "Add tasting notes" without a warning or an incomplete status. While Claude's notes wait on a brew, its row shows "Notes from Claude to review" in their place.
+On the saved record, show the user's written impression first, followed by only the guided fields they filled in and their "Next time" reminder. Keep preparation details below the journal. The latest brew's "Next time" also shows on Brew's most recent brew card, and the newest brew of the chosen beans and recipe shows its reminder in setup and on the brew sheet. History rows may show a one-line excerpt of the written impression; an empty journal displays "Add tasting notes" without a warning or an incomplete status. While Claude's notes wait on a brew, its row shows "Notes from Claude to review" in their place.
 
 ### Tasting notes from Claude
 
@@ -399,7 +399,8 @@ Use numeric keyboards for quantities and durations, readable unit labels, and in
 - Editing a recipe or bean description leaves completed records unchanged.
 - Repeating an older brew makes a differing historical grind setting visible.
 - Brewing beans A at 22 ticks with "Try one tick finer", then B at 26, then a new brew of A starts at 26, with A's last brew, its reminder and "Use 22 ticks" in setup, and the reminder on the sheet.
-- The last brew with the chosen beans on another grinder shows that grinder's ticks without a "Use" offer; with Claude's notes waiting it says "Notes from Claude to review"; the first brew of new beans shows no card.
+- After an iced brew of the same beans, choosing the hot recipe again shows that recipe's last brew and its ticks to use; a recipe new to the beans shows their last brew, naming its recipe, with no "Use" offer and no reminder on the sheet.
+- The last brew on another grinder shows that grinder's ticks without a "Use" offer; with Claude's notes waiting it says "Notes from Claude to review"; the first brew of new beans shows no card.
 - Opening the last brew's record from setup and pressing Back returns to setup with every choice intact.
 - Leaving an active draft and reopening the app offers the same draft for resumption.
 - A failed save preserves the user's notes and does not create a duplicate record.
