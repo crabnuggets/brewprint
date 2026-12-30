@@ -42,9 +42,21 @@ Creating a library item during setup returns directly to that setup without losi
 
 Open Brew, tap "New brew", and review the remembered beans, recipe, grinder, and tick setting. Change only what differs today. Tap "Use this plan", brew from the sheet, and save with optional observations.
 
-For a small grind adjustment, change "Grind setting, ticks" in setup. Saving the brew records that value and updates that grinder's last recorded setting. Discarding the draft does neither. The grinder detail screen also has an explicit "Update last recorded setting" action for adjustments made without logging a brew.
+The grind setting starts where the recipe's last brew left it (see [Where the grind setting starts](#where-the-grind-setting-starts)). For a small grind adjustment, change "Grind setting, ticks" in setup. Saving the brew records that value and updates that grinder's last recorded setting. Discarding the draft does neither. The grinder detail screen also has an explicit "Update last recorded setting" action for adjustments made without logging a brew.
 
-"Repeat" on a historical brew copies its saved beans, grinder, tick setting, and recipe plan into a new draft. It shows the old setting even if the grinder's current recorded setting differs. Setup displays both values in that case: the brew's setting, for example 24, with "Last recorded: 26 ticks" and "Use 26 ticks" beneath it. The user chooses the setting before continuing. Repeating never changes the original record. The last brew with these beans and recipe is the newest one, as for any brew: repeating an older brew shows the newer one's reminder, and its "Use" offer only when its ticks differ from the repeated setting.
+"Repeat" on a historical brew copies its saved beans, grinder, tick setting, and recipe plan into a new draft. It shows the old setting even if the grinder's current recorded setting differs. Setup displays both values in that case: the brew's setting, for example 24, with "Last recorded: 26 ticks" and "Use 26 ticks" beneath it; the button is left out when another recipe's brew left the grinder there. The user chooses the setting before continuing. Repeating never changes the original record. The last brew with these beans and recipe is the newest one, as for any brew: repeating an older brew shows the newer one's reminder, and its "Use" offer only when its ticks differ from the repeated setting.
+
+### Where the grind setting starts
+
+Recipes want different grinds, so a new brew starts at the setting its recipe used last, not where another recipe left the grinder. The setting is the first of these, always on the chosen grinder:
+
+1. The newest brew with this recipe and these beans, from any batch.
+2. The newest brew with this recipe and any beans.
+3. The grinder's last recorded setting.
+
+- **When it applies.** On every new brew, from "New brew" or from an item in the Library, and again when the user picks another recipe or grinder, even after they adjusted the setting. Picking other beans starts it again only while the setting is the one the brew started at, so an adjusted setting stays. Picking the same recipe or grinder keeps the setting, and so does picking other beans after setup, once the coffee is ground. "Repeat" starts at the repeated brew's setting. Editing a saved brew never moves its setting when the recipe or beans change.
+- **Where it came from.** Under the number, "From your last brew with these beans and recipe, 3 Dec" or "From your last brew with this recipe, 3 Dec", with "on this grinder" added when another grinder has a newer one. It goes once the user chooses another setting. A recipe never brewed says "No brews with this recipe yet", or "No brews with this recipe on this grinder yet".
+- **Last recorded setting.** It stays below as a fact, since it tells where the dial sits. When it differs from this brew's setting, "Use 26 ticks" offers it, unless the grinder's newest brew left it there with another recipe.
 
 ### The last brew with these beans and recipe
 
@@ -53,9 +65,9 @@ Under the Recipe card, a card shows the last brew with the chosen beans and reci
 - **What it shows.** "Last brew with these beans and recipe", then the day as the Brews rows write it ("Today", "Yesterday", "3 Dec", with the year when it isn't this one), the grinder and its ticks ("Hand grinder · 22 ticks"). For a brew with another recipe it says "Last brew with these beans" and names that recipe. Then its saved "Next time" reminder in full, as the most recent brew's card draws it. Without a reminder, the card shows only those facts.
 - **Claude's notes.** Only saved notes count. While Claude's tasting notes wait on that brew, the card adds "Notes from Claude to review"; Claude's own words wait for their review. Unsaved note edits on the phone don't count.
 - **Opening it.** The card opens the brew's record above setup. Back returns to setup as it was, and setup is then kept to resume rather than discarded.
-- **"Use 22 ticks".** When that brew used the recipe and grinder chosen now and its setting differs from this brew's, "Use 22 ticks" sits in its own row at the foot of the card, apart from the part that opens the record, and sets this brew's setting. Another grinder's or recipe's ticks are a fact only, since ticks carry across neither.
+- **"Use 22 ticks".** When that brew used the recipe and grinder chosen now and its setting differs from this brew's, as after an adjustment or a repeat, "Use 22 ticks" sits in its own row at the foot of the card, apart from the part that opens the record, and sets this brew's setting. Another grinder's or recipe's ticks are a fact only, since ticks carry across neither.
 - **When it's hidden.** With no beans chosen, beans with no saved brew, and while setup shows "These beans were deleted."
-- **Unchanged.** The grind setting still starts at the grinder's last recorded setting, where the dial sits. The app never reads the reminder's words or adjusts anything from them. There is no "done" state: the next brew with those beans and recipe brings its own reminder, or none.
+- **Unchanged.** The app never reads the reminder's words or adjusts anything from them. There is no "done" state: the next brew with those beans and recipe brings its own reminder, or none.
 - **Narrow screens and large text.** The fact line wraps. Where the reminder would get only a word or two a line beside its label, the label sits above it.
 - **Screen readers.** The card is one stop, "Last brew with these beans and recipe, 3 Dec, Hand grinder, 22 ticks. Next time: Try one tick finer", with the action "Open brew". "Use 22 ticks" is its own button.
 
@@ -116,7 +128,7 @@ In the Library, swiping a beans row left archives it with a short swipe or delet
 
 Require a name. Offer a last recorded setting in whole ticks from 0 through 200, inclusive, and optional reference notes, such as "Count from my usual zero mark". Keep the range visible as neutral helper text. Do not assume a shared physical zero or direction of adjustment across grinders. Do not instruct the user to force the burrs closed to establish a reference. The half-wheel dial and direct numeric entry use the same range; on the dial, the number beside the wheel is typed by tapping it. The dial has no visible increase or decrease buttons; retain accessible wheel adjustment semantics.
 
-With one grinder, select it automatically. With several, let the user choose a default on a grinder's page; the grinder list marks it "Default". Selecting another grinder loads its own recorded setting, never the previous grinder's tick count. Require a setting in brew setup if the selected grinder has none.
+With one grinder, select it automatically. With several, let the user choose a default on a grinder's page; the grinder list marks it "Default". Selecting another grinder loads the recipe's last setting on it, or its own recorded setting, never the previous grinder's tick count. Require a setting in brew setup if the selected grinder has none.
 
 Allow renaming and archiving. Archiving the default requires selecting another active grinder, or clears the default if none remain. Old brew records keep their original grinder information. Repeating an archived grinder requires choosing an active grinder before continuing.
 
@@ -397,11 +409,11 @@ Use numeric keyboards for quantities and durations, readable unit labels, and in
 - A user changes a dose and sees the new water target and exact pulse mismatch before saving.
 - A copied pulse can be edited without changing the preceding pulse.
 - A zero wait starts the next pour immediately; the last pulse never requires an inter-pulse wait.
-- Switching grinders restores the selected grinder's own tick setting.
+- Switching grinders restores the recipe's last setting on the selected grinder, or that grinder's own recorded setting.
 - Editing a recipe or bean description leaves completed records unchanged.
 - Repeating an older brew makes a differing historical grind setting visible.
-- Brewing beans A at 22 ticks with "Try one tick finer", then B at 26, then a new brew of A starts at 26, with A's last brew, its reminder and "Use 22 ticks" in setup, and the reminder on the sheet.
-- After an iced brew of the same beans, choosing the hot recipe again shows that recipe's last brew and its ticks to use; a recipe new to the beans shows their last brew, naming its recipe, with no "Use" offer and no reminder on the sheet.
+- Brewing beans A at 22 ticks with "Try one tick finer", then B at 26, then a new brew of A starts at 22, with A's last brew and its reminder in setup, and the reminder on the sheet. After adjusting to 21, "Use 22 ticks" goes back.
+- After an iced brew of the same beans, choosing the hot recipe again shows that recipe's last brew and sets its ticks; a recipe new to the beans shows their last brew, naming its recipe, with no "Use" offer and no reminder on the sheet, and starts at the recipe's last ticks with other beans, or the last recorded setting when it has none.
 - The last brew on another grinder shows that grinder's ticks without a "Use" offer; with Claude's notes waiting it says "Notes from Claude to review"; the first brew of new beans shows no card.
 - Opening the last brew's record from setup and pressing Back returns to setup with every choice intact.
 - Leaving an active draft and reopening the app offers the same draft for resumption.

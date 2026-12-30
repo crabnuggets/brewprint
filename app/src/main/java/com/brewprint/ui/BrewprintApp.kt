@@ -829,7 +829,7 @@ private fun DraftFlow(initial: BrewDraft, state: AppState, repository: BrewRepos
     BackHandler(enabled = LocalScreenActive.current && picker == null && !dial) { back() }
     if (picker != null) {
         LibraryScreen(state, repository, onError, requestedKind = picker, onPicked = { kind, id ->
-            change(selectItem(draft, repository.state.value, kind, id))
+            change(pickForBrew(draft, repository.state.value, kind, id))
             picker = null
         }, onClose = { picker = null })
     } else AnimatedContent(draft.stage, label = "stage", transitionSpec = {
@@ -947,6 +947,21 @@ private fun DraftFlow(initial: BrewDraft, state: AppState, repository: BrewRepos
     if (discard) DiscardBrewDialog({ discard = false }, { repository.discardDraft().onSuccess { onClose() }.onFailure { onError(it.message ?: "Couldn't discard brew.") }; discard = false })
 }
 
+/**
+ * [selectItem] for a new brew, which also starts the grind setting again. Another recipe or grinder always does, since
+ * ticks carry across neither. Other beans keep a setting the user chose over the one the brew started at. After setup the
+ * coffee is ground, so nothing moves it.
+ */
+internal fun pickForBrew(draft: BrewDraft, state: AppState, kind: String, id: String): BrewDraft {
+    val picked = selectItem(draft, state, kind, id)
+    val restart = draft.stage == DraftStage.SETUP && when (kind) {
+        "beans" -> draft.setting == state.withStartingGrind(draft).setting
+        "grinders" -> picked.grinder?.id != draft.grinder?.id || draft.setting == null
+        else -> picked.recipe?.id != draft.recipe?.id
+    }
+    return if (restart) state.withStartingGrind(picked) else picked.copy(setting = draft.setting)
+}
+
 private fun selectItem(draft: BrewDraft, state: AppState, kind: String, id: String): BrewDraft = when (kind) {
     "beans" -> state.beans.first { it.id == id }.let { beans ->
         // Other coffee after the scale steps began: the tare and any weighed dose belong to the old coffee,
@@ -994,15 +1009,33 @@ private fun SetupFields(draft: BrewDraft, state: AppState, onPick: (String) -> U
             Text(draft.setting?.toString() ?: "Not set", Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Grind setting, " + (draft.setting?.let { "$it ticks" } ?: "not set") }, style = MaterialTheme.typography.headlineLarge)
             SoftButton(onClick = onDial) { Text("Adjust") }
         }
+        grindSource(draft, state)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
         draft.recipe?.grindDescription?.takeIf { it.isNotBlank() }?.let { Text("Grind size: $it", style = MaterialTheme.typography.bodyMedium) }
         val recorded = activeGrinder?.lastSetting
-        // A repeated brew can carry an older setting; compare the two once and offer the recorded one in a tap.
-        if (draft.setting != null && recorded != null && draft.setting != recorded) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The recorded setting says where the dial sits. It is offered too, unless another recipe's brew left it there.
+        val left = state.brews.filter { it.grinder.id == draft.grinder.id }.maxByOrNull { it.startedAt }
+        val anotherRecipes = left != null && left.setting == recorded && left.recipe.id != draft.recipe?.id
+        if (draft.setting != null && recorded != null && draft.setting != recorded && !anotherRecipes) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Last recorded: $recorded ticks", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
             SoftTextButton(onClick = { onChange(draft.copy(setting = recorded)) }) { Text("Use $recorded ticks") }
         } else Text("Last recorded setting: ${recorded?.let { "$it ticks" } ?: "Not recorded"}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
     draft.recipe?.let { recipe -> RecipeNumbers(recipe) }
+}
+
+/**
+ * Where a new brew's grind setting comes from: the brew it started at while it still matches, or that the recipe has none on
+ * this grinder. Null once the user chose another setting. The grinder is mentioned only when another one has a newer such brew.
+ */
+internal fun grindSource(draft: BrewDraft, state: AppState): String? {
+    val withRecipe = state.brews.filter { it.recipe.id == (draft.recipe ?: return null).id }
+    val from = state.startingBrew(draft) ?: return if (withRecipe.isEmpty()) "No brews with this recipe yet" else "No brews with this recipe on this grinder yet"
+    if (from.setting != draft.setting) return null
+    val sameBeans = from.beans.id == draft.beans?.id
+    val newest = withRecipe.filter { !sameBeans || it.beans.id == from.beans.id }.maxByOrNull { it.startedAt }
+    // The date stays on one line when the sentence wraps.
+    val day = brewDay(from.startedAt, withTime = false).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it.replace(' ', '\u00A0') }
+    return "From your last brew with " + (if (sameBeans) "these beans and recipe" else "this recipe") + (if (newest?.id != from.id) " on this grinder" else "") + ", $day"
 }
 
 /**
