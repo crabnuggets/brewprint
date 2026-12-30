@@ -104,20 +104,26 @@ class NextTimeAtSetupJourneyTest {
     private fun card() = compose.onNode(hasClickAction() and hasContentDescription("Last brew with these beans", substring = true))
     private fun spoken() = card().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-    @Test fun `setup shows the last brew of the chosen beans, offers its ticks, and the sheet repeats its reminder`() {
+    @Test fun `setup shows the last brew of the chosen beans, starts at its ticks, and the sheet repeats its reminder`() {
         val repository = repository {
             brew(ethiopia, filter, hand, 22, 9, reminder)
             brew(kenya, filter, hand, 26, 1)
         }
         open(repository)
         newBrewWithEthiopia()
-        // The grind setting still starts where the dial sits: the grinder's last recorded setting.
-        compose.onNodeWithContentDescription("Grind setting, 26 ticks").assertExists()
+        // The grind setting starts at that brew's, not at the 26 the other beans left the grinder at.
+        compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
+        compose.onNodeWithText("From your last brew with these beans and recipe, ${day.replace(' ', '\u00A0')}").assertExists()
+        compose.onNodeWithText("Use 22 ticks").assertDoesNotExist()
         // The recipe is the one chosen now, so it isn't named. The card opens the brew; the offer is its own button.
         assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $reminder", spoken())
         assertEquals("Open brew", card().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         capture("setup-last-brew")
-        compose.onNodeWithText("Use 22 ticks").assert(hasClickAction()).performClick()
+        // With another setting chosen, it no longer comes from that brew, and the card offers the way back.
+        compose.onNodeWithText("Use 26 ticks").performScrollTo().performClick()
+        compose.onNodeWithText("From your last brew", substring = true).assertDoesNotExist()
+        capture("setup-setting-changed")
+        compose.onNodeWithText("Use 22 ticks").performScrollTo().assert(hasClickAction()).performClick()
         compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
         compose.runOnIdle { assertEquals(22, repository.state.value.draft?.setting) }
         // Once the setting matches, there is nothing to offer.
@@ -195,30 +201,34 @@ class NextTimeAtSetupJourneyTest {
         })
         newBrewWithEthiopia()
         compose.onNodeWithText("Use 22 ticks").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Grind setting, 26 ticks").assertExists()
+        compose.onNodeWithText("From your last brew with this recipe, yesterday").assertExists()
         assertEquals("Last brew with these beans and recipe, $day, Comandante, 22 ticks. Next time: $reminder", spoken())
         capture("setup-other-grinder")
     }
 
-    @Test fun `the card follows the recipe, and another recipe's ticks and reminder never reach this brew`() {
+    @Test fun `the card and the grind setting follow the recipe, and another recipe's reminder never reaches this brew`() {
         open(repository {
             brew(ethiopia, filter, hand, 22, 9, reminder)
             brew(ethiopia, iced, hand, 16, 1, "Stop pour 1 at 40 g")
         })
         newBrewWithEthiopia()
-        // The iced brew is newer and left the grinder at 16, but the card keeps to the recipe chosen.
+        // The iced brew is newer and left the grinder at 16, but the card and the setting keep to the recipe chosen.
         chooseRecipe(filter)
-        compose.onNodeWithContentDescription("Grind setting, 16 ticks").assertExists()
+        compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
         assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $reminder", spoken())
-        compose.onNodeWithText("Use 22 ticks").performClick()
+        // Where the dial sits is a fact: the iced recipe's ticks aren't offered.
+        compose.onNodeWithText("Last recorded setting: 16 ticks").assertExists()
+        compose.onNodeWithText("Use 16 ticks").assertDoesNotExist()
+        capture("setup-recipe-changed")
         chooseRecipe(iced)
+        compose.onNodeWithContentDescription("Grind setting, 16 ticks").assertExists()
         assertEquals("Last brew with these beans and recipe, yesterday, Hand grinder, 16 ticks. Next time: Stop pour 1 at 40 g", spoken())
-        // Offered by the card, and by the grind panel as the grinder's last recorded setting.
-        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(2)
-        // With a recipe these beans haven't had, the card is a fact about another recipe: only the panel offers ticks, and no reminder on the sheet.
+        // A recipe never brewed starts at the last recorded setting. The card is a fact about another recipe, with no reminder on the sheet.
         chooseRecipe(hot)
         assertEquals("Last brew with these beans, yesterday, Hand grinder, 16 ticks, Iced pour-over. Next time: Stop pour 1 at 40 g", spoken())
-        compose.onNodeWithContentDescription("Grind setting, 22 ticks").assertExists()
-        compose.onAllNodesWithText("Use 16 ticks").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Grind setting, 16 ticks").assertExists()
+        compose.onNodeWithText("No brews with this recipe yet").assertExists()
         capture("setup-other-recipe")
         compose.onNodeWithText("Use this plan").performClick()
         compose.onNodeWithText("Brew sheet").assertExists()
@@ -315,8 +325,8 @@ class NextTimeAtSetupJourneyTest {
         newBrewWithEthiopia()
         assertEquals("Last brew with these beans and recipe, $day, Hand grinder, 22 ticks. Next time: $long", spoken())
         capture("setup-last-brew-narrow")
-        compose.onNodeWithText("Use 22 ticks").performScrollTo().assertIsDisplayed()
-        capture("setup-last-brew-narrow-offer")
+        compose.onNodeWithText("From your last brew with these beans and recipe, ${day.replace(' ', '\u00A0')}").performScrollTo().assertIsDisplayed()
+        capture("setup-last-brew-narrow-grind")
         compose.onNodeWithText("Use this plan").performClick()
         // The sheet cuts the reminder at two lines.
         val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()

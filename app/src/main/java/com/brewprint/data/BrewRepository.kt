@@ -328,17 +328,16 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
         current.copy(draft = draft) to draft
     }
 
-    /** A new brew with [beans] and [recipe], or the remembered ones, and the default grinder at its recorded setting. */
+    /** A new brew with [beans] and [recipe], or the remembered ones, and the default grinder at the setting [withStartingGrind] gives. */
     private fun freshDraft(current: AppState, beans: Beans? = null, recipe: Recipe? = null, batchId: String? = null): BrewDraft {
         val grinder = current.grinders.firstOrNull { it.id == current.defaultGrinderId && !it.archived }
             ?: current.grinders.singleOrNull { !it.archived }
         val draft = BrewDraft(
             recipe = recipe ?: current.recipes.firstOrNull { it.id == current.lastRecipeId && !it.archived },
             grinder = grinder,
-            setting = grinder?.lastSetting?.takeIf { it in MIN_GRIND_SETTING..MAX_GRIND_SETTING },
         )
         val chosen = beans ?: current.beans.firstOrNull { it.id == current.lastBeansId && !it.archived }
-        return chosen?.let { draft.withBeans(it, current.lastBatchId, batchId) } ?: draft
+        return current.withStartingGrind(chosen?.let { draft.withBeans(it, current.lastBatchId, batchId) } ?: draft)
     }
 
     /**
