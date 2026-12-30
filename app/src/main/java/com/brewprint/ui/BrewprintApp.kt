@@ -949,16 +949,17 @@ private fun DraftFlow(initial: BrewDraft, state: AppState, repository: BrewRepos
 
 /**
  * [selectItem] for a new brew, which also starts the grind setting again. Another recipe or grinder always does, since
- * ticks carry across neither. Other beans keep a setting the user chose over the one the brew started at.
+ * ticks carry across neither. Other beans keep a setting the user chose over the one the brew started at. After setup the
+ * coffee is ground, so nothing moves it.
  */
 internal fun pickForBrew(draft: BrewDraft, state: AppState, kind: String, id: String): BrewDraft {
     val picked = selectItem(draft, state, kind, id)
-    val restart = when (kind) {
+    val restart = draft.stage == DraftStage.SETUP && when (kind) {
         "beans" -> draft.setting == state.withStartingGrind(draft).setting
-        "grinders" -> true
+        "grinders" -> picked.grinder?.id != draft.grinder?.id || draft.setting == null
         else -> picked.recipe?.id != draft.recipe?.id
     }
-    return if (restart) state.withStartingGrind(picked) else picked
+    return if (restart) state.withStartingGrind(picked) else picked.copy(setting = draft.setting)
 }
 
 private fun selectItem(draft: BrewDraft, state: AppState, kind: String, id: String): BrewDraft = when (kind) {

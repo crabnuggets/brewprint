@@ -50,7 +50,10 @@ class StartingGrindTest {
         assertEquals(7, pickForBrew(adjusted, state, "grinders", electric.id).setting)
         assertEquals(90, pickForBrew(adjusted, state, "beans", kenya.id).setting)
         assertEquals(90, pickForBrew(adjusted, state, "recipes", fourSix.id).setting)
+        assertEquals(90, pickForBrew(adjusted, state, "grinders", hand.id).setting)
         assertEquals(85, pickForBrew(started, state, "beans", kenya.id).setting)
+        // Finish brew picks other beans when the brew's own were deleted: the coffee was ground at 88.
+        assertEquals(88, pickForBrew(started.copy(stage = DraftStage.REVIEW), state, "beans", kenya.id).setting)
     }
 
     @Test fun `setup says which brew it came from`() {
