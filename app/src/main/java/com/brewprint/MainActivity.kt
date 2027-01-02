@@ -25,6 +25,8 @@ import com.brewprint.data.Appearance
 import com.brewprint.timer.BrewTimerService
 import com.brewprint.update.Updater
 import com.brewprint.timer.EXTRA_OPEN_DRAFT
+import com.brewprint.runout.BreakNotification
+import com.brewprint.runout.EXTRA_OPEN_BREW
 import com.brewprint.scale.ScaleHoldService
 import com.brewprint.scale.ScaleLink
 import com.brewprint.scale.WidgetScale
@@ -44,6 +46,8 @@ class MainActivity : ComponentActivity() {
     /** Counts requests from the scale widget to show the Scale screen, and Settings for pairing a scale. */
     private var openScale by mutableIntStateOf(0)
     private var openSettings by mutableIntStateOf(0)
+    /** Counts requests from a break's notification to show Brew. */
+    private var openBrew by mutableIntStateOf(0)
     /** The draft a notification from Claude asked to review. */
     private var review by mutableStateOf<ReviewRequest?>(null)
     private val handler = Handler(Looper.getMainLooper())
@@ -56,8 +60,9 @@ class MainActivity : ComponentActivity() {
         Updater.start(applicationContext, repository.state.value.betaReleases)
         DraftNotifications.createChannel(applicationContext)
         ScaleHoldService.createChannel(applicationContext)
+        BreakNotification.createChannel(applicationContext)
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_OPEN_DRAFT, false)) openDraft++
-        if (savedInstanceState == null) widgetFrom(intent)
+        if (savedInstanceState == null) screenFrom(intent)
         if (savedInstanceState == null) reviewFrom(intent)
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
@@ -69,6 +74,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.draft?.timer, state.timerSettings) { BrewTimerService.sync(this@MainActivity) }
             // A scale brew's timer starting or ending changes which scales are held.
             LaunchedEffect(state.scale, state.draft?.timer) { ScaleLink.sync(this@MainActivity) }
+            LaunchedEffect(state.beans, state.brews) { BreakNotification.update(this@MainActivity, state) }
             val brew = ScaleLink.brew(this@MainActivity)
             val live by brew.live.collectAsStateWithLifecycle()
             // The tare's deadline is checked on time even if the scale sends nothing more.
@@ -77,7 +83,7 @@ class MainActivity : ComponentActivity() {
                 brew.tare(System.currentTimeMillis())
                 handler.postDelayed({ brew.expireTare(System.currentTimeMillis()) }, TARE_MILLIS + 50)
             }) {
-                BrewprintTheme(state.appearance, state.experiments.theme) { BrewprintApp(state, repository, openDraft, review, openScale, openSettings) }
+                BrewprintTheme(state.appearance, state.experiments.theme) { BrewprintApp(state, repository, openDraft, review, openScale, openSettings, openBrew) }
             }
         }
     }
@@ -86,10 +92,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_DRAFT, false)) openDraft++
         reviewFrom(intent)
-        widgetFrom(intent)
+        screenFrom(intent)
     }
 
-    private fun widgetFrom(intent: Intent) {
+    private fun screenFrom(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_BREW, false)) openBrew++
         if (intent.getBooleanExtra(EXTRA_OPEN_SCALE, false)) openScale++
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings++
     }
@@ -109,6 +116,7 @@ class MainActivity : ComponentActivity() {
         BrewTimerService.clearFinished(this)
         BrewTimerService.sync(this)
         ScaleLink.sync(this)
+        BreakNotification.update(this, BrewRepository.get(applicationContext).state.value)
         CloudSync.requestSync()
     }
 

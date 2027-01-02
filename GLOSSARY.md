@@ -16,8 +16,15 @@ _Avoid_: Recipe
 A named coffee with a roaster, origin, variety, and expected tasting notes. A blend may have multiple origins or varieties.
 
 **Batch**:
-One bag of the same beans, bought at one time, with its own roast date. Beans keep their batches; a brew record keeps the batch it used.
-_Avoid_: Bag (in the app's words), lot
+One bag of the same beans, bought at one time, with its own roast date and bag weight. Beans keep their batches; a brew record keeps the batch it used. The app says "bag" for the thing itself, such as its weight.
+_Avoid_: Lot
+
+**Bag weight**:
+The grams of coffee in a batch's bag when full, as the user entered it.
+_Avoid_: Stock, inventory
+
+**Finished**:
+A batch with nothing left, because its beans were archived and then bought again.
 
 **Roast date**:
 The day a batch was roasted, as its bag gives it.
@@ -25,6 +32,13 @@ The day a batch was roasted, as its bag gives it.
 **Days off roast**:
 Whole calendar days from a batch's roast date to a day: today in the Library and setup, the day of the brew on a record.
 _Avoid_: Age, freshness
+
+**Run-out date**:
+Roughly the day all the beans in the Library run out at the pace of the last two weeks' brews, from the bag weights. Only ever "around" a day.
+_Avoid_: Order date, stock level
+
+**Break**:
+Three or more whole days with no brew logged while there are beans left. It puts the run-out date on hold, unless the user says "Not a break": that brews were made and not logged.
 
 **Library draft**:
 Beans or a recipe Claude proposes, waiting in the Library until the user adds it, after any edits, or discards it. Shown in the app as a draft from Claude.

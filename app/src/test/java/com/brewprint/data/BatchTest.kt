@@ -79,6 +79,30 @@ class BatchTest {
         assertEquals(added.id, repository.state.value.lastBatchId)
     }
 
+    @Test fun `a bag weight makes the batch, belongs to the newest bag, and must be one the field takes`() {
+        repository.saveBeans(kii, null, 200.0).getOrThrow()
+        assertEquals(listOf(null to 200.0), beans().batches.map { it.roastDate to it.weight })
+        repository.addBeanBatch(kii.id, "2026-11-20", 250.0).getOrThrow()
+        repository.saveBeans(beans(), null, 340.5).getOrThrow()
+        assertEquals(listOf(200.0, 340.5), beans().batches.map { it.weight })
+        for (weight in listOf(0.0, -200.0, 200.25, Double.NaN)) assertTrue(repository.saveBeans(beans(), null, weight).isFailure)
+    }
+
+    @Test fun `buying archived beans again finishes their old bags, and the next brew uses the new one`() {
+        repository.saveBeans(kii, "2026-11-10", 200.0).getOrThrow()
+        brew()
+        repository.archiveBeans(kii.id).getOrThrow()
+        val added = repository.addBeanBatch(kii.id, "2026-11-20", 200.0).getOrThrow()
+        assertEquals(listOf(true, false), beans().batches.map { it.finished })
+        assertEquals(added.id, repository.startDraft().getOrThrow().batchId)
+        repository.discardDraft().getOrThrow()
+        // Beans still in the Library keep their open bag, which the next brew goes on using.
+        brew()
+        repository.addBeanBatch(kii.id, "2026-11-25", 200.0).getOrThrow()
+        assertEquals(listOf(true, false, false), beans().batches.map { it.finished })
+        assertEquals(added.id, repository.startDraft().getOrThrow().batchId)
+    }
+
     @Test fun `the batch used last is chosen again, until it is deleted`() {
         repository.saveBeans(kii, "2026-11-10").getOrThrow()
         val first = beans().batches.single()

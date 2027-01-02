@@ -38,6 +38,7 @@ import {
   type RecipeInput,
 } from "./drafts.ts";
 import { type Devices, messengerFromEnv, notifyDraftsChanged } from "./push.ts";
+import { runOut } from "./run_out.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 // Inside the local stack SUPABASE_URL is an internal address, so links handed to clients can come from here instead.
@@ -69,8 +70,9 @@ point, so compare them only within one grinder. Times are UTC; the user's app sh
 not the weight of the drink. A recipe's ratio comes from its dose and pours. Recipes may be iced, with ice in the
 server that isn't part of the brew water, and may give water temperature, a target finish time, a grind size and a
 note on each pour. Beans keep each bag bought as a batch with its roast date, and a brew gives the roast date of
-the bag it used; count days off roast in the user's local time zone. The app records no overall score; ask the user
-when it matters.`;
+the bag it used; count days off roast in the user's local time zone. A batch may also give the full bag's weight in
+grams, from which get_run_out works out roughly when the user runs out of beans. The app records no overall score;
+ask the user when it matters.`;
 
 function unauthorized(error?: string) {
   const challenge = [`Bearer resource_metadata="${RESOURCE_METADATA}"`, error && `error="${error}"`].filter(Boolean)
@@ -276,6 +278,30 @@ function server(client: SupabaseClient, changed: () => void) {
     return text({ ...brewDetail(brew), tastingNotesDraft: draft && tasting(draft) });
   });
 
+  mcp.registerTool("get_run_out", {
+    title: "When the beans run out",
+    description:
+      "Roughly when the user runs out of coffee beans at their current pace, as the app's Brew screen says " +
+      "it: every bag in the library with a weight, less the doses brewed from it, over the grams a day of the last " +
+      "two weeks' brews. Worked out now, so it is right even if the app hasn't been opened. The status is " +
+      '"estimate"; "on_break" after three whole days without a brew logged, with the date on hold until the next one; ' +
+      '"out" when nothing is left by these sums; "no_weight" when no bag has a weight; or "no_brews". Bags with no ' +
+      "weight aren't counted. The app doesn't say when to buy more; that is for you and the user. Only the user can " +
+      "enter a bag's weight (Edit beans), or tell the app a break isn't one.",
+    inputSchema: {
+      timeZone: z.string().describe("The user's IANA time zone, such as Asia/Singapore. Days are counted in it."),
+    },
+    annotations: read,
+  }, async ({ timeZone }: { timeZone: string }) => {
+    const { beans, brews } = library(await readRows(client));
+    try {
+      return text(runOut(beans, brews, Date.now(), timeZone));
+    } catch (error) {
+      if (error instanceof RangeError) return failure(`"${timeZone}" isn't a time zone. Give an IANA name.`);
+      throw error;
+    }
+  });
+
   const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
   const draftId = z.string().optional().describe(
     "The id of a draft to correct, from an earlier result or get_library's drafts. Leave out to start a new draft.",
@@ -290,7 +316,7 @@ function server(client: SupabaseClient, changed: () => void) {
         "changing only the fields given. Check get_library with includeArchived first so the same beans aren't " +
         "drafted twice: when the beans are already in the library, archived or not, don't draft them again, and tell " +
         'the user to tap "Bought again" on them in the app (under "Archived beans" if they are archived) to add the ' +
-        "new bag with its roast date. " +
+        "new bag with its roast date and weight. " +
         "A new draft needs a name and roaster; leave out what the source doesn't say rather than guessing.",
       inputSchema: {
         draftId,
@@ -304,6 +330,9 @@ function server(client: SupabaseClient, changed: () => void) {
           "Anything else worth keeping, such as altitude, roast level, harvest or the product page's address.",
         ),
         roastDate: field('The bag\'s roast date as YYYY-MM-DD, when it gives one. "" clears it on a correction.'),
+        bagWeight: z.number().nullable().optional().describe(
+          "Grams of coffee in the full bag, when the source or the user gives it, up to one decimal place.",
+        ),
       },
       annotations: write,
     },

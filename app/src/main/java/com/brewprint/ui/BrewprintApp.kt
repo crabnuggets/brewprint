@@ -54,6 +54,8 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 /** How deep a screen sits: destinations, then screens opened from them, then screens opened from those. */
 private fun screenDepth(screen: String) = screen.substringAfter('@', "0").toInt() * 10 + when (screen.substringBefore('@')) {
@@ -71,7 +73,7 @@ private data class RecordPlace(val recordId: String?, val recordReturn: String?,
 data class ReviewRequest(val kind: String, val id: String, val number: Int)
 
 @Composable
-fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: Int = 0, reviewRequest: ReviewRequest? = null, openScaleRequest: Int = 0, openSettingsRequest: Int = 0) {
+fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: Int = 0, reviewRequest: ReviewRequest? = null, openScaleRequest: Int = 0, openSettingsRequest: Int = 0, openBrewRequest: Int = 0) {
     var tab by rememberSaveable { mutableStateOf("Brew") }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
     // The Scale screen opens over the screen it came from, which stays as it was: its scroll, its open item, its unsaved edits.
@@ -217,6 +219,7 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
     // The scale widget and its notification open the Scale screen over whatever is showing, or Settings to pair a scale.
     LaunchedEffect(openScaleRequest) { if (openScaleRequest > 0 && state.scale != null && !scaleOpen) openScale() }
     LaunchedEffect(openSettingsRequest) { if (openSettingsRequest > 0) { scaleOpen = false; links.clear(); route = null; tab = "Settings" } }
+    LaunchedEffect(openBrewRequest) { if (openBrewRequest > 0) { scaleOpen = false; links.clear(); route = null; tab = "Brew" } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // A deleted brew is hidden at once and removed from storage only when the Undo window ends.
@@ -403,7 +406,8 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
                     else -> BrewHome(shown, { resumeDraft() }, { openRecord(it) }, { repeat(it) }, { settleNotes(); recordId = it; notesReturn = null; route = "notes" }, { libraryNav.reset(); tab = "Library" }, ::openScale,
                         onNotesStack = { route = "stack" },
                         onNotify = draftNotificationsSwitch(repository, onError),
-                        onNotNow = { repository.dismissDraftNotificationOffer().onFailure { onError(it.message ?: "Couldn't save settings.") } })
+                        onNotNow = { repository.dismissDraftNotificationOffer().onFailure { onError(it.message ?: "Couldn't save settings.") } },
+                        onUnlogged = { id, unlogged -> repository.setUnloggedAfter(id, unlogged).onFailure { onError(it.message ?: "Couldn't save your answer.") } })
                 } }
             }
             } }
@@ -459,7 +463,11 @@ fun BrewprintApp(state: AppState, repository: BrewRepository, openDraftRequest: 
  * sits in the middle of the navigation. Every theme shows the same things in the same order.
  */
 @Composable
-private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onNotes: (String) -> Unit, onDrafts: () -> Unit, onScale: () -> Unit, onNotesStack: () -> Unit = {}, onNotify: (Boolean) -> Unit = {}, onNotNow: () -> Unit = {}) {
+private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -> Unit, onRepeat: (String) -> Unit, onNotes: (String) -> Unit, onDrafts: () -> Unit, onScale: () -> Unit, onNotesStack: () -> Unit = {}, onNotify: (Boolean) -> Unit = {}, onNotNow: () -> Unit = {}, onUnlogged: (String, Boolean) -> Unit = { _, _ -> }) {
+    // The app may be left open overnight.
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { today = LocalDate.now() }
+    val runOut = remember(state.beans, state.brews, today) { state.runOut(today) }
     Page("Brew") {
         state.draft?.let { draft -> InProgressCard(draft, onResume) }
         val drafts = state.libraryDrafts
@@ -487,6 +495,7 @@ private fun BrewHome(state: AppState, onResume: () -> Unit, onRecord: (String) -
         }
         // A paired scale can weigh without a brew: its line shows the reading and opens the Scale screen.
         state.scale?.let { ScaleHomeCard(it, LocalScale.current.live, onScale) }
+        runOut?.let { RunOutCard(it, today) { unlogged -> onUnlogged(it.lastBrew.id, unlogged) } }
         if (recent == null) {
             Column(Modifier.fillMaxWidth().padding(top = 52.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(Icons.Outlined.Coffee, null, Modifier.size(72.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -563,21 +572,32 @@ private fun InProgressCard(draft: BrewDraft, onResume: () -> Unit) {
         }) else null)
 }
 
-/** A card on Brew that opens something waiting: a brew in progress, or drafts from Claude. */
+/** Roughly when the beans run out, or that the date is on hold for a break, which "Not a break" corrects. It opens nothing. */
 @Composable
-private fun HomeBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, emphasized: Boolean = false, onClickLabel: String? = null, below: String? = null, trailing: (@Composable () -> Unit)? = null, extra: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun RunOutCard(runOut: RunOut, today: LocalDate, onUnlogged: (Boolean) -> Unit) {
+    val onBreak = runOut.status == RunOutStatus.ON_BREAK
+    HomeBanner(Icons.Outlined.Grain, runOutTitle(runOut, today), runOutDetail(runOut, today),
+        extra = if (runOut.breakLong && (onBreak || runOut.lastBrew.unloggedAfter)) ({
+            SoftButton(onClick = { onUnlogged(onBreak) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (onBreak) "Not a break" else "On a break") }
+        }) else null)
+}
+
+/** A card on Brew: with [onClick], it opens something waiting, such as a brew in progress or drafts from Claude. */
+@Composable
+private fun HomeBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, emphasized: Boolean = false, onClickLabel: String? = null, below: String? = null, trailing: (@Composable () -> Unit)? = null, extra: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = colors.surface,
         border = BorderStroke(if (emphasized) 1.5.dp else 1.dp, if (emphasized) colors.onSurface else colors.outlineVariant)) {
       Column {
-        Column(Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column((if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(icon, null, Modifier.size(40.dp).background(if (emphasized) colors.primary else colors.soft, CircleShape).padding(10.dp), tint = if (emphasized) colors.onPrimary else colors.onSecondaryContainer)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // A card that opens nothing has nowhere else to say the rest.
+                    Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = if (onClick != null) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 }
-                if (trailing != null) trailing() else Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+                if (trailing != null) trailing() else if (onClick != null) Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
             }
             if (below != null) Text(below, style = MaterialTheme.typography.bodyMedium)
         }

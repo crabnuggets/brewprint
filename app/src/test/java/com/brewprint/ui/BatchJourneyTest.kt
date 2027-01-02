@@ -48,7 +48,7 @@ class BatchJourneyTest {
         repository.upsertGrinder(Grinder(name = "Comandante C40", lastSetting = 22)).getOrThrow()
         val recipe = Recipe(name = "Filter", dose = 15.0, pulses = listOf(Pulse(water = 240.0, pourSeconds = 30)))
         repository.upsertRecipe(recipe).getOrThrow()
-        repository.saveBeans(kii, older).getOrThrow()
+        repository.saveBeans(kii, older, 200.0).getOrThrow()
         val draft = repository.startDraftWith(beansId = kii.id).getOrThrow().copy(recipe = recipe, stage = DraftStage.REVIEW)
         repository.updateDraft(draft).getOrThrow()
         repository.saveBrew(draft.id).getOrThrow()
@@ -60,6 +60,8 @@ class BatchJourneyTest {
         BrewprintTheme(Appearance.LIGHT) { BrewprintApp(state, repository) }
     }
 
+    // Match Robolectric's floating-window width to avoid its dialog layout loop: robolectric/robolectric#8460.
+    @Config(qualifiers = "w320dp-h891dp-xxhdpi")
     @Test fun `buying the beans again adds a batch, and a repeat moves to it and says so`() {
         val repository = seeded()
         open(repository)
@@ -71,8 +73,10 @@ class BatchJourneyTest {
         compose.openLibrarySection("beans")
         compose.onNodeWithText("Kii").performClick()
         compose.onNodeWithText("Bought again").performScrollTo().performClick()
-        // No date picked: a bag without a roast date.
+        // No date picked: a bag without a roast date. Its weight starts from the last bag's.
+        compose.onNode(hasText("200") and hasSetTextAction()).assertExists()
         compose.onNodeWithText("Add batch").performClick()
+        compose.runOnIdle { assertEquals(listOf(200.0, 200.0), repository.state.value.beans.single().batches.map { it.weight }) }
         compose.runOnIdle { repository.addBeanBatch(kii.id, newer).getOrThrow() }
         compose.onNodeWithText("Current").performScrollTo().assertExists()
         capture("bean-detail-batches")

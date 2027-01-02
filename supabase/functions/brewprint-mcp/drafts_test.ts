@@ -18,6 +18,7 @@ Deno.test("beans drafts are built exactly as the app saves beans", async () => {
       expectedNotes: "Blackcurrant, hibiscus",
       notes: "https://timwendelboe.no/product/kii",
       roastDate: "2026-11-10",
+      bagWeight: 250,
     },
     undefined,
     { batchId: "draft-batch-1", now: 1795400000000 },
@@ -36,13 +37,28 @@ Deno.test("correcting a beans draft keeps the fields not given", async () => {
   assertEquals(built.item, { ...existing, processing: "Natural" });
 });
 
-Deno.test("a roast date redates the draft's one batch, and an empty one clears its batches", async () => {
+Deno.test("a roast date or bag weight changes the draft's one batch, and clearing both clears it", async () => {
   const existing = await fixture<Beans>("draft-beans.json");
   assertEquals(buildBeans(existing.id, { roastDate: "2026-11-12" }, existing).item?.batches, [
     { ...existing.batches![0], roastDate: "2026-11-12" },
   ]);
-  assertEquals(buildBeans(existing.id, { roastDate: "" }, existing).item?.batches, []);
+  assertEquals(buildBeans(existing.id, { bagWeight: 200 }, existing).item?.batches, [
+    { ...existing.batches![0], weight: 200 },
+  ]);
+  assertEquals(buildBeans(existing.id, { roastDate: "", bagWeight: null }, existing).item?.batches, []);
   assertEquals(buildBeans("x", { name: "Kii", roaster: "Tim Wendelboe" }).item?.batches, []);
+  const weighed = buildBeans("x", { name: "Kii", roaster: "Tim Wendelboe", bagWeight: 200 }, undefined, {
+    batchId: "batch-1",
+    now: 1,
+  });
+  assertEquals(weighed.item?.batches, [
+    { id: "batch-1", roastDate: null, notes: "", addedAt: 1, weight: 200, finished: false },
+  ]);
+  for (const bagWeight of [0, -200, 200.25]) {
+    assertEquals(buildBeans("x", { name: "Kii", roaster: "Tim Wendelboe", bagWeight }).errors, [
+      "The bag weight must be positive with up to one decimal place.",
+    ]);
+  }
   for (const date of ["2026-02-30", "2026-13-01", "2026-00-10", "2026-01-32", "10 Nov"]) {
     assertEquals(buildBeans("x", { name: "Kii", roaster: "Tim Wendelboe", roastDate: date }).errors, [
       "Give the roast date as YYYY-MM-DD.",

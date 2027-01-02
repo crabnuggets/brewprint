@@ -16,6 +16,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
+private const val BAG_WEIGHT_ERROR = "Enter a positive bag weight with up to one decimal place."
+
 /** [writes] runs the file writes; by default one background thread shared by every repository in the process. */
 class BrewRepository(context: Context, private val writes: Executor = WRITES) {
     companion object {
@@ -120,18 +122,20 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     /**
      * Saves beans from the beans form. Their batches are the live ones, so a batch synced from another phone while the
-     * form was open is kept. With at most one batch, [roastDate] sets that batch's date, adding the batch if needed.
+     * form was open is kept. [weight] is that of the newest batch the form had. With at most one batch, [roastDate] sets
+     * that batch's date, and either adds the batch if needed.
      */
-    fun saveBeans(beans: Beans, roastDate: String?): Result<Unit> = change { current ->
+    fun saveBeans(beans: Beans, roastDate: String?, weight: Double? = null): Result<Unit> = change { current ->
         require(beans.name.isNotBlank()) { "Enter a name." }
         require(beans.roaster.isNotBlank()) { "Enter a roaster." }
         require(roastDateValid(roastDate)) { "Choose a roast date that isn't in the future." }
+        require(bagWeightValid(weight)) { BAG_WEIGHT_ERROR }
         val live = current.beans.find { it.id == beans.id }
         val batches = live?.batches ?: beans.batches
         val saved = beans.copy(archived = live?.archived ?: beans.archived, batches = when {
-            batches.size > 1 -> batches
-            batches.size == 1 -> listOf(batches.single().copy(roastDate = roastDate))
-            roastDate != null -> listOf(BeanBatch.create(beans.copy(batches = emptyList()), roastDate))
+            batches.size > 1 -> batches.map { if (it.id == beans.newestBatch?.id) it.copy(weight = weight) else it }
+            batches.size == 1 -> listOf(batches.single().copy(roastDate = roastDate, weight = weight))
+            roastDate != null || weight != null -> listOf(BeanBatch.create(beans.copy(batches = emptyList()), roastDate, weight))
             else -> emptyList()
         })
         current.copy(beans = current.beans.filterNot { it.id == beans.id } + saved).resolvingDraft(beans.id) to Unit
@@ -139,14 +143,20 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     /**
      * Another bag of the same beans. Beans without batches gain their first bag as "Original bag", so it stays
-     * apart from the new one. Archived beans come back, since they're being bought again.
+     * apart from the new one. Archived beans come back, since they're being bought again; the bags they were archived
+     * with are finished, so the next brew uses the new one.
      */
-    fun addBeanBatch(beansId: String, roastDate: String?): Result<BeanBatch> = change { current ->
+    fun addBeanBatch(beansId: String, roastDate: String?, weight: Double? = null): Result<BeanBatch> = change { current ->
         require(roastDateValid(roastDate)) { "Choose a roast date that isn't in the future." }
+        require(bagWeightValid(weight)) { BAG_WEIGHT_ERROR }
         val beans = requireNotNull(current.beans.find { it.id == beansId }) { "Beans not found." }
         val existing = beans.batches.ifEmpty { listOf(BeanBatch(notes = "Original bag", addedAt = 0L)) }
-        val batch = BeanBatch.create(beans.copy(batches = existing), roastDate)
-        current.copy(beans = current.beans.map { if (it.id == beansId) it.copy(batches = existing + batch, archived = false) else it }) to batch
+            .map { if (beans.archived) it.copy(finished = true) else it }
+        val batch = BeanBatch.create(beans.copy(batches = existing), roastDate, weight)
+        current.copy(
+            beans = current.beans.map { if (it.id == beansId) it.copy(batches = existing + batch, archived = false) else it },
+            lastBatchId = current.lastBatchId?.takeUnless { beans.archived && existing.any { bag -> bag.id == it } },
+        ) to batch
     }
 
     /**
@@ -425,6 +435,12 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
         require(brew.recipe.validationErrors().isEmpty()) { "Check the recipe plan." }
         val saved = brew.copy(recipe = brew.recipe.normalized(), beans = brew.beans.copy(batches = emptyList()))
         current.copy(brews = current.brews.map { if (it.id == brew.id) saved else it }.sortedByDescending { it.startedAt }) to Unit
+    }
+
+    /** "Not a break" ([unlogged]) or "On a break", for the days since the last brew. Kept on that brew, so it syncs and goes with it. */
+    fun setUnloggedAfter(brewId: String, unlogged: Boolean): Result<Unit> = change { current ->
+        require(current.brews.any { it.id == brewId }) { "Brew not found." }
+        current.copy(brews = current.brews.map { if (it.id == brewId) it.copy(unloggedAfter = unlogged) else it }) to Unit
     }
 
     fun deleteBrew(id: String): Result<Unit> = change { current ->

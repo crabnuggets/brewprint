@@ -186,8 +186,8 @@ fun LibraryScreen(
     Box(Modifier.fillMaxSize().inert(leaving)) { CompositionLocalProvider(LocalScreenActive provides (active && !leaving)) {
     if (view.editing) {
         when (editKind) {
-            "beans" -> BeansEditor(libraryDraft?.beans ?: beans, onSave = { item, roastDate ->
-                save(repository.saveBeans(item, roastDate)).also { if (it) saved(item.id) }
+            "beans" -> BeansEditor(libraryDraft?.beans ?: beans, onSave = { item, roastDate, weight ->
+                save(repository.saveBeans(item, roastDate, weight)).also { if (it) saved(item.id) }
             }, onBack = leaveEditor, onDiscardDraft = libraryDraft?.let { draft -> { if (save(repository.discardLibraryDraft(draft.id))) leaveEditor() } })
             "grinders" -> GrinderEditor(grinder, onSave = { item ->
                 save(repository.upsertGrinder(item)).also { if (it) saved(item.id) }
@@ -235,7 +235,7 @@ fun LibraryScreen(
                 DetailLine("Processing method", beans.processing)
                 DetailLine("Expected tasting notes", beans.expectedNotes)
                 DetailLine("General notes", beans.notes)
-                BatchesSection(beans, brews, onOpen = onBrews?.let { open -> { batch: BeanBatch -> open(BrewsOf("batch", beans.id, batch.id)) } }, onAdd = { roastDate -> repository.addBeanBatch(beans.id, roastDate).exceptionOrNull()?.let { onError(it.message ?: "Couldn't add the batch.") } },
+                BatchesSection(beans, brews, onOpen = onBrews?.let { open -> { batch: BeanBatch -> open(BrewsOf("batch", beans.id, batch.id)) } }, onAdd = { roastDate, weight -> repository.addBeanBatch(beans.id, roastDate, weight).exceptionOrNull()?.let { onError(it.message ?: "Couldn't add the batch.") } },
                     onDelete = { batch -> save(repository.deleteBeanBatch(beans.id, batch.id)) })
             }
             if (grinder != null && kind == "grinders") {
@@ -522,7 +522,7 @@ private fun RowScope.BeansRowContent(beans: Beans) {
  * with brews opens them through [onOpen]; with one, the beans' own brews are that list.
  */
 @Composable
-private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((BeanBatch) -> Unit)?, onAdd: (String?) -> Unit, onDelete: (BeanBatch) -> Unit) {
+private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((BeanBatch) -> Unit)?, onAdd: (String?, Double?) -> Unit, onDelete: (BeanBatch) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var adding by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -531,7 +531,7 @@ private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((Bean
         SoftTextButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Bought again") }
     }
     val batches = beans.batchesNewestFirst
-    if (batches.isEmpty()) Text("Bought another bag? Add it with its roast date, and brews will note which bag they used.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    if (batches.isEmpty()) Text("Bought another bag? Add it with its roast date and weight, and brews will note which bag they used.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     else Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column {
             batches.forEachIndexed { index, batch ->
@@ -542,7 +542,9 @@ private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((Bean
                 val facts = listOfNotNull(
                     daysAgo(batch.roastDate),
                     batch.addedAt.takeIf { it > 0 }?.let { "bought " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) },
+                    batch.weight?.let { "${formatAmount(it)} g" },
                     if (used == 1) "1 brew" else "$used brews",
+                    "finished".takeIf { batch.finished },
                 )
                 val open = onOpen?.takeIf { several && used > 0 }
                 Row(Modifier.fillMaxWidth().padding(end = if (several) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -556,7 +558,8 @@ private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((Bean
                                 Text(batchName(batch), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleMedium)
                                 if (current) Tag("Current", Modifier.align(Alignment.CenterVertically), strong = true)
                             }
-                            Text(facts.joinToString(" · "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            // Each fact stays on one line; the line breaks between them.
+                            Text(facts.joinToString(" · ") { it.replace(' ', '\u00A0') }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                         // A batch that doesn't open keeps the chevron's space, so the delete buttons line up.
                         if (open != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant) else if (several) Spacer(Modifier.size(18.dp))
@@ -570,7 +573,7 @@ private fun BatchesSection(beans: Beans, brews: List<BrewRecord>, onOpen: ((Bean
         }
     }
     if (batches.isNotEmpty()) Text("Brews keep the batch they used.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    if (adding) RoastDateDialog(null, "Add batch", { onAdd(it); adding = false }) { adding = false }
+    if (adding) BoughtAgainDialog(beans.newestBatch?.weight, { roastDate, weight -> onAdd(roastDate, weight); adding = false }) { adding = false }
     batches.find { it.id == deleting }?.let { batch ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete this batch?") }, text = { Text("${batchName(batch)}. Brew records keep their saved details.") },
             confirmButton = { SoftTextButton(onClick = { onDelete(batch); deleting = null }, danger = true) { Text("Delete") } },
@@ -693,7 +696,7 @@ internal fun DiscardDraftAction(title: String = "Discard this draft?", message: 
 
 /** Adds or edits beans, or with [onDiscardDraft], reviews a library draft before adding it. */
 @Composable
-private fun BeansEditor(initial: Beans?, onSave: (Beans, String?) -> Boolean, onBack: () -> Unit, onDiscardDraft: (() -> Unit)? = null) {
+private fun BeansEditor(initial: Beans?, onSave: (Beans, String?, Double?) -> Boolean, onBack: () -> Unit, onDiscardDraft: (() -> Unit)? = null) {
     var original by remember(initial?.id) { mutableStateOf(initial ?: Beans()) }
     val id = rememberSaveable { original.id }
     var name by rememberSaveable { mutableStateOf(original.name) }
@@ -705,14 +708,17 @@ private fun BeansEditor(initial: Beans?, onSave: (Beans, String?) -> Boolean, on
     var notes by rememberSaveable { mutableStateOf(original.notes) }
     val originalRoast = original.batches.singleOrNull()?.roastDate
     var roastDate by rememberSaveable { mutableStateOf(originalRoast) }
+    val originalWeight = original.newestBatch?.weight?.let(::formatAmount).orEmpty()
+    var weight by rememberSaveable { mutableStateOf(originalWeight) }
     var discard by rememberSaveable { mutableStateOf(false) }
-    val dirty = listOf(name, roaster, origin, variety, processing, expectedNotes, notes, roastDate) != listOf(original.name, original.roaster, original.origin, original.variety, original.processing, original.expectedNotes, original.notes, originalRoast)
+    val dirty = listOf(name, roaster, origin, variety, processing, expectedNotes, notes, roastDate, weight) != listOf(original.name, original.roaster, original.origin, original.variety, original.processing, original.expectedNotes, original.notes, originalRoast, originalWeight)
     // A draft Claude corrects while it's open shows the correction, unless the user has started editing.
     LaunchedEffect(initial) {
         if (initial != null && initial != original && !dirty) {
             original = initial
             name = initial.name; roaster = initial.roaster; origin = initial.origin; variety = initial.variety
             processing = initial.processing; expectedNotes = initial.expectedNotes; notes = initial.notes; roastDate = initial.batches.singleOrNull()?.roastDate
+            weight = initial.newestBatch?.weight?.let(::formatAmount).orEmpty()
         }
     }
     val back = { if (dirty) discard = true else onBack() }
@@ -721,13 +727,14 @@ private fun BeansEditor(initial: Beans?, onSave: (Beans, String?) -> Boolean, on
         LibraryField(name, { name = it }, "Name", error = if (name.isBlank()) "Enter a name." else null, required = true)
         LibraryField(roaster, { roaster = it }, "Roaster", error = if (roaster.isBlank()) "Enter a roaster." else null, required = true)
         if (original.batches.size <= 1) RoastDateField(roastDate) { roastDate = it }
+        BagWeightField(weight, several = original.batches.size > 1) { weight = it }
         LibraryField(origin, { origin = it }, "Origin, optional", helper = "Country, region, or farm if known")
         LibraryField(variety, { variety = it }, "Variety / cultivar, optional")
         LibraryField(processing, { processing = it }, "Processing method, optional")
         LibraryField(expectedNotes, { expectedNotes = it }, "Expected tasting notes, optional", multiline = true)
         LibraryField(notes, { notes = it }, "General notes, optional", multiline = true)
-        PrimaryAction(if (onDiscardDraft != null) "Add to Library" else "Save beans", enabled = name.isNotBlank() && roaster.isNotBlank(), icon = Icons.Outlined.Check) {
-            if (onSave(original.copy(id = id, name = name.trim(), roaster = roaster.trim(), origin = origin, variety = variety, processing = processing, expectedNotes = expectedNotes, notes = notes), roastDate)) onBack()
+        PrimaryAction(if (onDiscardDraft != null) "Add to Library" else "Save beans", enabled = name.isNotBlank() && roaster.isNotBlank() && bagWeightTyped(weight), icon = Icons.Outlined.Check) {
+            if (onSave(original.copy(id = id, name = name.trim(), roaster = roaster.trim(), origin = origin, variety = variety, processing = processing, expectedNotes = expectedNotes, notes = notes), roastDate, positiveDecimal(weight))) onBack()
         }
     }
     DiscardLibraryDialog(discard, { discard = false }, onBack)
