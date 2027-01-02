@@ -198,6 +198,8 @@ data class BrewRecord(
     /** The batch of the beans used, and its roast date as it was. */
     val batchId: String? = null,
     val roastDate: String? = null,
+    /** "Not a break": brews made in the days after this one, until the next, weren't logged. */
+    val unloggedAfter: Boolean = false,
 )
 
 @Serializable

@@ -1,0 +1,393 @@
+{
+  "zone": "Asia/Singapore",
+  "time": "T07:30+08:00",
+  "cases": [
+    {
+      "name": "one bag at a steady pace",
+      "today": "2026-12-09",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        {
+          "beans": "kii",
+          "batch": "kii-1",
+          "dose": 15,
+          "on": [
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "2026-12-06",
+            "2026-12-07",
+            "2026-12-08"
+          ]
+        }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-14",
+        "gramsLeft": 80,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-08"
+      }
+    },
+    {
+      "name": "the pace is taken over two weeks, with days missed here and there",
+      "today": "2026-12-21",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 250 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 30, "on": ["2026-12-01"] },
+        {
+          "beans": "kii",
+          "batch": "kii-1",
+          "dose": 14,
+          "on": [
+            "2026-12-05",
+            "2026-12-08",
+            "2026-12-10",
+            "2026-12-13",
+            "2026-12-14",
+            "2026-12-16",
+            "2026-12-18",
+            "2026-12-20"
+          ]
+        }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2027-01-05",
+        "gramsLeft": 108,
+        "gramsPerDay": 7,
+        "lastBrewDate": "2026-12-20"
+      }
+    },
+    {
+      "name": "bags add up, and one that logs more than it held only reaches nothing",
+      "today": "2026-12-15",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] },
+        { "id": "guji", "batches": [{ "id": "guji-1", "addedAt": 1, "weight": 250 }] }
+      ],
+      "brews": [
+        {
+          "beans": "kii",
+          "batch": "kii-1",
+          "dose": 15,
+          "on": [
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "2026-12-06",
+            "2026-12-07",
+            "2026-12-08",
+            "2026-12-09",
+            "2026-12-10",
+            "2026-12-11",
+            "2026-12-12",
+            "2026-12-13",
+            "2026-12-14"
+          ]
+        }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2027-01-01",
+        "gramsLeft": 250,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-14"
+      }
+    },
+    {
+      "name": "two bags of the same beans are one amount, whichever a brew was logged to",
+      "today": "2026-12-17",
+      "beans": [
+        {
+          "id": "kii",
+          "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }, { "id": "kii-2", "addedAt": 2, "weight": 200 }]
+        }
+      ],
+      "brews": [
+        {
+          "beans": "kii",
+          "batch": "kii-1",
+          "dose": 15,
+          "on": [
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "2026-12-06",
+            "2026-12-07",
+            "2026-12-08",
+            "2026-12-09",
+            "2026-12-10",
+            "2026-12-11",
+            "2026-12-12",
+            "2026-12-13",
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16"
+          ]
+        }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-28",
+        "gramsLeft": 160,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-16"
+      }
+    },
+    {
+      "name": "brews from before batches came from the oldest bag",
+      "today": "2026-12-03",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 100 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": null, "dose": 15, "on": ["2026-12-01", "2026-12-02"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-08",
+        "gramsLeft": 70,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-02"
+      }
+    },
+    {
+      "name": "a bag with no weight and a deleted one are left out",
+      "today": "2026-12-05",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-2", "addedAt": 2, "weight": 200 }, { "id": "kii-1", "addedAt": 1 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": null, "dose": 15, "on": ["2026-12-01", "2026-12-02"] },
+        { "beans": "kii", "batch": "deleted", "dose": 15, "on": ["2026-12-03"] },
+        { "beans": "kii", "batch": "kii-2", "dose": 15, "on": ["2026-12-04"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-17",
+        "gramsLeft": 185,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-04"
+      }
+    },
+    {
+      "name": "archived beans and finished bags don't count, but their brews set the pace",
+      "today": "2026-12-07",
+      "beans": [
+        { "id": "guji", "archived": true, "batches": [{ "id": "guji-1", "addedAt": 1, "weight": 250 }] },
+        {
+          "id": "kii",
+          "batches": [
+            { "id": "kii-1", "addedAt": 1, "weight": 200, "finished": true },
+            { "id": "kii-2", "addedAt": 2, "weight": 200 }
+          ]
+        }
+      ],
+      "brews": [
+        {
+          "beans": "guji",
+          "batch": "guji-1",
+          "dose": 20,
+          "on": ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+        },
+        { "beans": "kii", "batch": "kii-1", "dose": 10, "on": ["2026-12-05"] },
+        { "beans": "kii", "batch": "kii-2", "dose": 10, "on": ["2026-12-06"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-18",
+        "gramsLeft": 190,
+        "gramsPerDay": 16.7,
+        "lastBrewDate": "2026-12-06"
+      }
+    },
+    {
+      "name": "two whole days without a brew are no break",
+      "today": "2026-12-05",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01", "2026-12-02"] },
+        { "beans": "kii", "batch": "kii-1", "dose": 20, "on": ["2026-12-02"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-11",
+        "gramsLeft": 150,
+        "gramsPerDay": 25,
+        "lastBrewDate": "2026-12-02"
+      }
+    },
+    {
+      "name": "three whole days without a brew put the date on hold",
+      "today": "2026-12-06",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01", "2026-12-02"] },
+        { "beans": "kii", "batch": "kii-1", "dose": 20, "on": ["2026-12-02"] }
+      ],
+      "runOut": {
+        "status": "on_break",
+        "runOutDate": null,
+        "gramsLeft": 150,
+        "gramsPerDay": 25,
+        "lastBrewDate": "2026-12-02"
+      }
+    },
+    {
+      "name": "not a break: the days since count at the usual pace",
+      "today": "2026-12-06",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01"] },
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-02"], "unloggedAfter": true }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-14",
+        "gramsLeft": 125,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-02"
+      }
+    },
+    {
+      "name": "not a break: what those days used stays used after the next brew",
+      "today": "2026-12-08",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01"] },
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-02"], "unloggedAfter": true },
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-07"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-14",
+        "gramsLeft": 95,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-07"
+      }
+    },
+    {
+      "name": "not a break: a brew logged late for those days replaces them",
+      "today": "2026-12-05",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01"] },
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-02"], "unloggedAfter": true },
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-04"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-19",
+        "gramsLeft": 155,
+        "gramsPerDay": 11.3,
+        "lastBrewDate": "2026-12-04"
+      }
+    },
+    {
+      "name": "not a break: a bag with no weight takes nothing from the others",
+      "today": "2026-12-07",
+      "beans": [
+        { "id": "guji", "batches": [{ "id": "guji-1", "addedAt": 1 }] },
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "guji", "batch": "guji-1", "dose": 15, "on": ["2026-12-01"] },
+        { "beans": "guji", "batch": "guji-1", "dose": 15, "on": ["2026-12-02"], "unloggedAfter": true }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-20",
+        "gramsLeft": 200,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-02"
+      }
+    },
+    {
+      "name": "the first brew after a break brings the date back at the old pace",
+      "today": "2026-12-13",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01", "2026-12-02", "2026-12-12"] }
+      ],
+      "runOut": {
+        "status": "estimate",
+        "runOutDate": "2026-12-23",
+        "gramsLeft": 155,
+        "gramsPerDay": 15,
+        "lastBrewDate": "2026-12-12"
+      }
+    },
+    {
+      "name": "with less than half a day's coffee left the beans are out, and that is no break",
+      "today": "2026-12-12",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 100 }] }
+      ],
+      "brews": [
+        {
+          "beans": "kii",
+          "batch": "kii-1",
+          "dose": 16,
+          "on": ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]
+        }
+      ],
+      "runOut": { "status": "out", "runOutDate": null, "gramsLeft": 4, "gramsPerDay": 16, "lastBrewDate": "2026-12-06" }
+    },
+    {
+      "name": "no bag has a weight",
+      "today": "2026-12-03",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1 }] },
+        { "id": "guji", "archived": true, "batches": [{ "id": "guji-1", "addedAt": 1, "weight": 250 }] }
+      ],
+      "brews": [
+        { "beans": "kii", "batch": "kii-1", "dose": 15, "on": ["2026-12-01", "2026-12-02"] }
+      ],
+      "runOut": {
+        "status": "no_weight",
+        "runOutDate": null,
+        "gramsLeft": null,
+        "gramsPerDay": null,
+        "lastBrewDate": null
+      }
+    },
+    {
+      "name": "nothing brewed yet",
+      "today": "2026-12-03",
+      "beans": [
+        { "id": "kii", "batches": [{ "id": "kii-1", "addedAt": 1, "weight": 200 }] }
+      ],
+      "brews": [],
+      "runOut": {
+        "status": "no_brews",
+        "runOutDate": null,
+        "gramsLeft": null,
+        "gramsPerDay": null,
+        "lastBrewDate": null
+      }
+    }
+  ]
+}

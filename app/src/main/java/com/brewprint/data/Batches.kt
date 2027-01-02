@@ -14,11 +14,15 @@ data class BeanBatch(
     val roastDate: String? = null,
     val notes: String = "",
     val addedAt: Long = 0L,
+    /** Grams of coffee in the bag when full, for the run-out date. */
+    val weight: Double? = null,
+    /** Its beans were archived and then bought again, so nothing is left of this bag. */
+    val finished: Boolean = false,
 ) {
     companion object {
         /** A batch bought after every batch [beans] already has, even if this phone's clock is behind another's. */
-        fun create(beans: Beans, roastDate: String?, now: Long = System.currentTimeMillis()) =
-            BeanBatch(roastDate = roastDate, addedAt = maxOf(now, (beans.batches.maxOfOrNull { it.addedAt } ?: 0L) + 1))
+        fun create(beans: Beans, roastDate: String?, weight: Double? = null, now: Long = System.currentTimeMillis()) =
+            BeanBatch(roastDate = roastDate, weight = weight, addedAt = maxOf(now, (beans.batches.maxOfOrNull { it.addedAt } ?: 0L) + 1))
     }
 }
 
@@ -36,6 +40,9 @@ fun BrewDraft.withBeans(beans: Beans, remembered: String? = null, batchId: Strin
     val batch = beans.batches.find { it.id == batchId } ?: beans.batches.find { it.id == remembered } ?: beans.newestBatch
     return copy(beans = beans.copy(batches = emptyList()), batchId = batch?.id, roastDate = batch?.roastDate, repeatedFromRoastDate = null)
 }
+
+/** A bag's weight in grams as the forms allow it: none, or a positive one with up to one decimal. */
+fun bagWeightValid(weight: Double?): Boolean = weight == null || weight > 0 && roundedAmount(weight) == weight
 
 /** Whole days from [roastDate] to [on], or null when there is no date or it is after [on]. */
 fun daysOffRoast(roastDate: String?, on: LocalDate): Int? =

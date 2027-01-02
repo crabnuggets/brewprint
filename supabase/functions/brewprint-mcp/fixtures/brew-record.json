@@ -273,5 +273,6 @@
     "liftSeconds": 170
   },
   "batchId": "batch-1",
-  "roastDate": "2025-11-10"
+  "roastDate": "2025-11-10",
+  "unloggedAfter": false
 }

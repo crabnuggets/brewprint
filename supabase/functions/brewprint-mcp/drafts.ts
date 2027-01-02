@@ -13,8 +13,10 @@ export interface BeansInput {
   processing?: string;
   expectedNotes?: string;
   notes?: string;
-  /** The bag's roast date, YYYY-MM-DD. Undefined keeps the draft's batches; "" clears them. */
+  /** The bag's roast date, YYYY-MM-DD. Undefined keeps the draft's; "" clears it. */
   roastDate?: string;
+  /** Grams of coffee in the full bag. Undefined keeps the draft's; null clears it. */
+  bagWeight?: number | null;
 }
 
 /** Fixed values for tests: the new batch's id, and the time it was added. */
@@ -63,18 +65,19 @@ const given = <T>(value: T | null | undefined, existing: T | null | undefined): 
 
 /**
  * New beans from [input], or [existing] with the fields [input] gives replaced. The app requires a name and roaster.
- * A roast date gives the beans one batch, or redates the one they have, as the app's beans form does.
+ * A roast date or bag weight gives the beans one batch, or changes the one they have, as the app's beans form does.
  */
 export function buildBeans(id: string, input: BeansInput, existing?: Beans, options: BatchOptions = {}): Built<Beans> {
-  const roastDate = input.roastDate?.trim();
-  const kept = existing?.batches ?? [];
-  const batches: BeanBatch[] = roastDate === undefined
-    ? kept
-    : roastDate === ""
-    ? []
-    : kept.length === 1
-    ? [{ ...kept[0], roastDate }]
-    : [{ id: options.batchId ?? crypto.randomUUID(), roastDate, notes: "", addedAt: options.now ?? Date.now() }];
+  const kept = existing?.batches?.[0];
+  const roastDate = input.roastDate === undefined ? kept?.roastDate ?? null : input.roastDate.trim() || null;
+  const weight = given(input.bagWeight, kept?.weight);
+  const bag = kept ?? {
+    id: options.batchId ?? crypto.randomUUID(),
+    notes: "",
+    addedAt: options.now ?? Date.now(),
+    finished: false,
+  };
+  const batches: BeanBatch[] = roastDate === null && weight === null ? [] : [{ ...bag, roastDate, weight }];
   const beans: Beans = {
     id,
     name: text(input.name, existing?.name),
@@ -91,6 +94,8 @@ export function buildBeans(id: string, input: BeansInput, existing?: Beans, opti
     !beans.name && "Enter a name.",
     !beans.roaster && "Enter a roaster.",
     roastDate && !isoDate(roastDate) && "Give the roast date as YYYY-MM-DD.",
+    weight !== null && !(weight > 0 && oneDecimal(weight)) &&
+    "The bag weight must be positive with up to one decimal place.",
   ].filter((error): error is string => !!error);
   return errors.length ? { item: null, errors } : { item: beans, errors: [] };
 }

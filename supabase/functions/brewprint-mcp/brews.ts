@@ -7,6 +7,11 @@ export interface BeanBatch {
   roastDate: string | null;
   notes: string;
   addedAt: number;
+  // Missing on bags saved before weights.
+  /** Grams of coffee in the bag when full. */
+  weight?: number | null;
+  /** The beans were archived and then bought again, so nothing is left of this bag. */
+  finished?: boolean;
 }
 
 export interface Beans {
@@ -106,6 +111,8 @@ export interface BrewRecord {
   // Missing on brews saved before batches.
   batchId?: string | null;
   roastDate?: string | null;
+  /** "Not a break" in the app: brews made in the days after this one, until the next, weren't logged. */
+  unloggedAfter?: boolean;
 }
 
 export interface Library {

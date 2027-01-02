@@ -13,7 +13,9 @@
       "id": "draft-batch-1",
       "roastDate": "2026-11-10",
       "notes": "",
-      "addedAt": 1795400000000
+      "addedAt": 1795400000000,
+      "weight": 250.0,
+      "finished": false
     }
   ]
 }

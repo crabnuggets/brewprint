@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.brewprint.data.*
 import java.time.Instant
@@ -75,11 +76,35 @@ internal fun RoastDateField(value: String?, onChange: (String?) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Roast date, optional", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text(value?.let { roastedLabel(it).removePrefix("Roasted ") } ?: "Not set", style = MaterialTheme.typography.bodyLarge)
+            Text(value?.let { roastedLabel(it).removePrefix("Roasted ") } ?: "Not set", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
         }
         SoftTextButton(onClick = { picking = true }) { Text(if (value == null) "Set roast date" else "Change roast date") }
     }
     if (picking) RoastDateDialog(value, "Done", { onChange(it); picking = false }) { picking = false }
+}
+
+/** A bag's weight in grams as typed: blank for none. [several] bags of the same beans are kept, and this is the newest's. */
+@Composable
+internal fun BagWeightField(value: String, several: Boolean = false, onChange: (String) -> Unit) {
+    LibraryField(value, onChange, "Bag weight, g, optional", KeyboardType.Decimal, error = if (bagWeightTyped(value)) null else "Enter a positive amount with up to one decimal place.",
+        helper = (if (several) "Your newest bag, when full." else "When full.") + " Used for your run-out date.")
+}
+
+/** True for a bag weight the field can save, or none. */
+internal fun bagWeightTyped(value: String) = value.isBlank() || positiveDecimal(value) != null
+
+/** Another bag of the same beans: its roast date, and its weight, which starts from the last bag's. */
+@Composable
+internal fun BoughtAgainDialog(lastWeight: Double?, onAdd: (String?, Double?) -> Unit, onDismiss: () -> Unit) {
+    var roastDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var weight by rememberSaveable { mutableStateOf(lastWeight?.let(::formatAmount).orEmpty()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Bought again") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoastDateField(roastDate) { roastDate = it }
+            BagWeightField(weight) { weight = it }
+        }
+    }, confirmButton = { SoftTextButton(onClick = { onAdd(roastDate, positiveDecimal(weight)) }, enabled = bagWeightTyped(weight)) { Text("Add batch") } },
+        dismissButton = { SoftTextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 /** Chooses which bag of [beans] a brew uses, newest first. */
