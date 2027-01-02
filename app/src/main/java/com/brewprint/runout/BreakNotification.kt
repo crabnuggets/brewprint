@@ -38,7 +38,7 @@ object BreakNotification {
     private const val ID = 4
     private const val JOB = 1
     private val TIME = LocalTime.of(10, 0)
-    /** The last brew before the break already announced, or seen on Brew. */
+    /** The last brew before the break already announced, or seen on Brew, and when it started: its date can be corrected. */
     private const val TOLD = "break-notification"
 
     fun createChannel(context: Context) {
@@ -56,8 +56,9 @@ object BreakNotification {
         val told = context.getSharedPreferences(TOLD, Context.MODE_PRIVATE)
         val runOut = state.runOut(now.toLocalDate(), now.zone)
         val onBreak = runOut?.status == RunOutStatus.ON_BREAK
+        val since = runOut?.lastBrew?.run { "$id $startedAt" }
         if (!onBreak) manager.cancel(ID)
-        if (runOut == null || runOut.status == RunOutStatus.OUT || runOut.lastBrew.unloggedAfter || told.getString(TOLD, null) == runOut.lastBrew.id) return jobs.cancel(JOB)
+        if (runOut == null || runOut.status == RunOutStatus.OUT || runOut.lastBrew.unloggedAfter || told.getString(TOLD, null) == since) return jobs.cancel(JOB)
         val due = runOut.lastBrewDate.plusDays(BREAK_DAYS + 1L).atTime(TIME).atZone(now.zone)
         // With the app on screen, Brew itself says there is a break.
         val seen = onBreak && DraftNotifications.appVisible
@@ -67,7 +68,7 @@ object BreakNotification {
             return
         }
         jobs.cancel(JOB)
-        told.edit().putString(TOLD, runOut.lastBrew.id).apply()
+        told.edit().putString(TOLD, since).apply()
         if (!seen) manager.notify(ID, notification(context, runOutDetail(runOut, now.toLocalDate()) + " Not a break? Tap to say so."))
     }
 

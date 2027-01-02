@@ -122,8 +122,8 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
 
     /**
      * Saves beans from the beans form. Their batches are the live ones, so a batch synced from another phone while the
-     * form was open is kept. [weight] is the newest batch's. With at most one batch, [roastDate] sets that batch's date,
-     * and either adds the batch if needed.
+     * form was open is kept. [weight] is that of the newest batch the form had. With at most one batch, [roastDate] sets
+     * that batch's date, and either adds the batch if needed.
      */
     fun saveBeans(beans: Beans, roastDate: String?, weight: Double? = null): Result<Unit> = change { current ->
         require(beans.name.isNotBlank()) { "Enter a name." }
@@ -133,7 +133,7 @@ class BrewRepository(context: Context, private val writes: Executor = WRITES) {
         val live = current.beans.find { it.id == beans.id }
         val batches = live?.batches ?: beans.batches
         val saved = beans.copy(archived = live?.archived ?: beans.archived, batches = when {
-            batches.size > 1 -> beans.copy(batches = batches).newestBatch?.id.let { newest -> batches.map { if (it.id == newest) it.copy(weight = weight) else it } }
+            batches.size > 1 -> batches.map { if (it.id == beans.newestBatch?.id) it.copy(weight = weight) else it }
             batches.size == 1 -> listOf(batches.single().copy(roastDate = roastDate, weight = weight))
             roastDate != null || weight != null -> listOf(BeanBatch.create(beans.copy(batches = emptyList()), roastDate, weight))
             else -> emptyList()
